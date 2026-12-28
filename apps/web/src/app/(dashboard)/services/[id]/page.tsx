@@ -25,7 +25,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     <>
       <h1>{graph.service.name}</h1>
       {graph.truncated && (
-        <p role="status" className="rounded-xl border border-line-strong p-3 text-fg2">
+        <p role="status" className="rounded-xl bg-med/20 p-3">
           Partial graph: the dependency tree was cut at the depth limit, so deeper packages and their
           vulnerabilities are not shown.
         </p>

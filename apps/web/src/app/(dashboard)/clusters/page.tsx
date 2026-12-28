@@ -22,11 +22,11 @@ export default async function ClustersPage() {
         {redundancy.length === 0 ? (
           <p className="text-fg2">No redundancy detected.</p>
         ) : (
-          <ul className="divide-y divide-line rounded-xl border border-line bg-card">
+          <ul className="divide-y divide-line">
             {redundancy.map((r) => (
-              <li key={`${r.service_id}-${r.cluster_id}`} className="px-4 py-2.5">
+              <li key={`${r.service_id}-${r.cluster_id}`} className="py-3">
                 {r.package_count} {r.cluster_label} packages in {r.service_name}:{" "}
-                <span className="font-mono text-xs text-fg2">{r.packages.join(", ")}</span>
+                <span className="text-fg2">{r.packages.join(", ")}</span>
               </li>
             ))}
           </ul>

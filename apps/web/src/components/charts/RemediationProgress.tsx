@@ -21,16 +21,16 @@ export function RemediationProgress({ plan }: { plan: RemediationPlan }) {
     });
 
   return (
-    <section aria-label="Saved plan" className="space-y-4 rounded-xl border border-line bg-card p-5">
+    <section aria-label="Saved plan" className="space-y-4 rounded-2xl bg-raised p-5 sm:p-6">
       <div
         role="progressbar"
         aria-label="Plan progress"
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        className="h-1 w-full rounded-full bg-raised"
+        className="h-2.5 w-full rounded-full bg-accent/20"
       >
-        <div className="h-1 rounded-full bg-accent" style={{ width: `${pct}%` }} />
+        <div className="h-2.5 rounded-full bg-accent" style={{ width: `${pct}%` }} />
       </div>
       <p className="tabular-nums text-fg2">
         {done} of {actions.length} actions done ({pct}%)
@@ -41,7 +41,7 @@ export function RemediationProgress({ plan }: { plan: RemediationPlan }) {
             <span className="min-w-0">
               <span className="mr-2 tabular-nums text-fg3">{a.action_seq}.</span>
               <span className={cn(a.status === "DONE" && "text-fg3 line-through")}>{a.description ?? "Untitled action"}</span>
-              <span className="ml-2 font-mono text-xs text-fg3">{a.status}</span>
+              <span className="ml-2 text-xs text-fg3">{a.status}</span>
             </span>
             <Button
               size="sm"

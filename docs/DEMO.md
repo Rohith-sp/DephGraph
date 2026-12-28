@@ -28,7 +28,7 @@ The `init` container applies pending migrations with `scripts/migrate.py` at eve
 runner existed has no migration history; record it once (use the last migration it already had) and `up` does the rest:
 `docker compose run --rm init python ../../scripts/migrate.py --baseline 010`
 
-Open in the browser: http://localhost:3000, and the ER figures from `er-diagram/images/`.
+Open in the browser: http://localhost:3000/overview, and the ER figures from `er-diagram/images/`.
 Keep two terminals open. In the second one set the variables used in part B:
 
 ```bash
@@ -53,7 +53,7 @@ Optional: `scripts/tx_two_sessions.sh lostupdate` (plain SELECT loses an update,
 
 ## B. The application, about 8 minutes
 
-### B1. Dashboard (browser, http://localhost:3000)
+### B1. Dashboard (browser, http://localhost:3000/overview)
 
 | Page | Say |
 |---|---|

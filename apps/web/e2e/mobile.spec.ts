@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test.use({ viewport: { width: 400, height: 800 } });
 
-const ROUTES = ["/", "/services", "/services/1", "/vulnerabilities", "/remediation", "/clusters", "/settings"];
+const ROUTES = ["/", "/overview", "/services", "/services/1", "/vulnerabilities", "/remediation", "/clusters", "/settings"];
 
 for (const route of ROUTES) {
   test(`no horizontal scroll at 400px: ${route}`, async ({ page }) => {

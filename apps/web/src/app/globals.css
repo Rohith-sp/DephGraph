@@ -2,53 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Graphite ramp, dark by default (an on-call console is read at night); light follows the OS.
+/* Light theme: white pages, pale blue surfaces, one blue accent. Red is for vulnerabilities only.
    Channels are space-separated RGB so Tailwind can apply opacity (bg-fg/10, border-crit/60). */
 @layer base {
   :root {
-    color-scheme: dark;
-    --side: 15 15 16;
-    --bg: 20 20 21;
-    --card: 25 25 27;
-    --raised: 35 35 37;
-    --fg: 237 237 237;
-    --fg2: 161 161 166;
-    --fg3: 133 133 139;
-    --accent: 76 195 217;
-    --on-accent: 10 12 14;
-    --crit: 242 88 92;
-    --high: 238 122 58;
-    --med: 214 169 58;
-    --low: 139 147 167;
-  }
-
-  @media (prefers-color-scheme: light) {
-    :root {
-      color-scheme: light;
-      --side: 245 245 246;
-      --bg: 250 250 250;
-      --card: 255 255 255;
-      --raised: 236 236 238;
-      --fg: 23 23 23;
-      --fg2: 82 82 82;
-      --fg3: 115 115 115;
-      --accent: 14 116 144;
-      --on-accent: 255 255 255;
-      --crit: 220 38 38;
-      --high: 194 65 12;
-      --med: 161 98 7;
-      --low: 100 116 139;
-    }
+    color-scheme: light;
+    --side: 237 243 255;
+    --bg: 255 255 255;
+    --card: 255 255 255;
+    --raised: 237 243 255;
+    --fg: 13 21 38;
+    --fg2: 70 82 106;
+    --fg3: 92 104 130;
+    --accent: 29 78 216;
+    --on-accent: 255 255 255;
+    --crit: 214 31 42;
+    --high: 242 119 125;
+    --med: 240 181 60;
+    --low: 139 154 181;
   }
 
   body {
     @apply bg-bg font-sans text-sm text-fg antialiased;
   }
   h1 {
-    @apply text-[28px] font-medium leading-[1.15];
+    @apply text-[34px] font-semibold leading-[1.1] tracking-[-0.035em];
   }
   h2 {
-    @apply text-base font-medium;
+    @apply text-lg font-semibold tracking-[-0.015em];
   }
   :focus-visible {
     @apply outline outline-2 outline-offset-2 outline-accent;

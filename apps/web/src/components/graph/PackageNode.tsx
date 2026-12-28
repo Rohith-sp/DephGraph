@@ -30,7 +30,7 @@ export function PackageNode({ data }: NodeProps<PackageNodeData>) {
     >
       <Handle type="target" position={Position.Left} className={hidden} />
       <div className="truncate text-[13px] font-medium leading-4">{data.name}</div>
-      <div className="mt-1 flex items-center justify-between gap-2 font-mono text-xs leading-4 text-fg3">
+      <div className="mt-1 flex items-center justify-between gap-2 text-xs leading-4 text-fg3">
         <span className="truncate">{data.version}</span>
         {data.severity && (
           <span className="flex shrink-0 items-center gap-1.5 text-fg2">

@@ -10,10 +10,10 @@ test("pages load under the Content-Security-Policy without violations", async ({
   page.on("pageerror", (e) => violations.push(String(e)));
   let csp: string | null = null;
   page.on("response", (r) => {
-    if (r.request().isNavigationRequest() && r.url().endsWith("/")) csp = r.headers()["content-security-policy"] ?? null;
+    if (r.request().isNavigationRequest() && r.url().endsWith("/overview")) csp = r.headers()["content-security-policy"] ?? null;
   });
 
-  for (const path of ["/", "/services", "/services/1", "/vulnerabilities", "/remediation", "/clusters", "/settings"]) {
+  for (const path of ["/", "/overview", "/services", "/services/1", "/vulnerabilities", "/remediation", "/clusters", "/settings"]) {
     await page.goto(path);
     await expect(page.locator("h1").first()).toBeVisible();
     await page.waitForLoadState("networkidle");

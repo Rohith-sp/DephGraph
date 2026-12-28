@@ -2,16 +2,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
+export const buttonVariants = cva(
   "inline-flex items-center justify-center gap-2 rounded-lg text-sm font-medium transition-[color,background-color,border-color,transform] active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         default: "bg-fg text-bg hover:bg-fg/85",
-        outline: "border border-line-strong bg-raised text-fg hover:bg-fg/10",
+        outline: "border border-line-strong bg-card text-fg hover:bg-raised",
+        accent: "bg-accent text-on-accent hover:bg-accent/90",
         ghost: "text-fg2 hover:bg-raised hover:text-fg",
       },
-      size: { default: "h-9 px-4", sm: "h-8 px-3", icon: "h-8 w-8" },
+      size: { default: "h-10 px-4", sm: "h-8 px-3", lg: "h-[52px] px-6 text-[17px]", icon: "h-8 w-8" },
     },
     defaultVariants: { variant: "default", size: "default" },
   },

@@ -8,7 +8,7 @@ export const CardHeader = ({ className, ...p }: React.HTMLAttributes<HTMLDivElem
   <div className={cn("px-5 pt-5", className)} {...p} />
 );
 export const CardTitle = ({ className, ...p }: React.HTMLAttributes<HTMLHeadingElement>) => (
-  <h2 className={cn("text-sm font-normal text-fg2", className)} {...p} />
+  <h2 className={cn("text-lg font-semibold", className)} {...p} />
 );
 export const CardContent = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => (
   <div className={cn("p-5 pt-3", className)} {...p} />

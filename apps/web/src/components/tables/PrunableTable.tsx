@@ -19,8 +19,8 @@ export function PrunableTable({ rows }: { rows: PrunablePackage[] }) {
         {rows.map((r) => (
           <TR key={`${r.package_id}@${r.version}`}>
             <TD>{r.name}</TD>
-            <TD className="font-mono text-xs text-fg2">{r.ecosystem}</TD>
-            <TD className="font-mono text-xs">{r.version}</TD>
+            <TD className="text-xs text-fg2">{r.ecosystem}</TD>
+            <TD className="text-xs">{r.version}</TD>
             <TD className="text-right">{r.exec_count}</TD>
             <TD className="text-right">{r.deploy_seq}</TD>
           </TR>

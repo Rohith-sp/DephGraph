@@ -1,4 +1,3 @@
-import { LogOut } from "lucide-react";
 import { signOut } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import { authDisabled } from "@/lib/api";
@@ -10,17 +9,20 @@ async function userLabel(): Promise<string> {
   return data?.claims.email ?? "Signed out";
 }
 
-export async function Topbar() {
+export async function Account() {
+  const label = await userLabel();
   return (
-    <header className="flex h-14 items-center justify-end gap-3 border-b border-line px-4 md:px-8">
-      <span className="truncate font-mono text-xs text-fg2">{await userLabel()}</span>
+    <div className="flex items-center gap-2 md:flex-col md:items-stretch">
+      <span title={label} className="hidden truncate px-3 text-xs text-fg2 sm:block">
+        {label}
+      </span>
       {!authDisabled() && (
         <form action={signOut}>
-          <Button variant="outline" size="sm" type="submit">
-            <LogOut aria-hidden strokeWidth={1.5} className="h-4 w-4" /> Sign out
+          <Button variant="ghost" type="submit" className="w-full justify-start px-3 hover:bg-card/50">
+            Sign out
           </Button>
         </form>
       )}
-    </header>
+    </div>
   );
 }

@@ -3,12 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
+import { clearGitHubToken } from "@/lib/github-user";
 import { bad, run, type Result } from "@/lib/run";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionStatus, CreatedToken, PlanAction, RemediationPlan } from "@/lib/types";
 
 export async function signOut() {
   await (await createClient()).auth.signOut();
+  await clearGitHubToken();
   redirect("/login");
 }
 

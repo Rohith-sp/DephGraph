@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { hydrated } from "./helpers";
 
 test("the sidebar is reachable by keyboard with a visible focus ring", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/overview");
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
 

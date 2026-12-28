@@ -14,6 +14,7 @@ export type ServiceGraph = Schemas["GraphOut"];
 export type PrunablePackage = Schemas["PrunableOut"];
 export type Vulnerability = Schemas["VulnOut"];
 export type VulnerabilityPage = Schemas["Page_VulnOut_"];
+export type VulnDetail = Schemas["VulnDetail"];
 export type RemediationStep = Schemas["PlanStep"];
 export type PlanAction = Schemas["ActionOut"];
 export type RemediationPlan = Schemas["PlanOut"];

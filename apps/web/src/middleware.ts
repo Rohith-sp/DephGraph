@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { authDisabled } from "@/lib/runtime";
 
-const PUBLIC = ["/login", "/register", "/auth/callback"];
+const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/auth/callback"];
 
 export async function middleware(req: NextRequest) {
   // Opt-in, local only (throws on Vercel).
@@ -36,6 +36,12 @@ export async function middleware(req: NextRequest) {
   // Verifies the JWT locally against the project's cached JWKS; no round trip to Supabase per request.
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims && !isPublic) return toLogin();
+  // The landing page is for visitors; keep any session cookie refreshed above.
+  if (data?.claims && pathname === "/") {
+    const home = NextResponse.redirect(new URL("/overview", req.url));
+    res.cookies.getAll().forEach((c) => home.cookies.set(c));
+    return home;
+  }
   return res;
 }
 

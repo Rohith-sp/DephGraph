@@ -4,7 +4,7 @@ import { apiData, TOKEN } from "./api";
 
 test("home loads under 3s", async ({ page }) => {
   const start = Date.now();
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   expect(Date.now() - start).toBeLessThan(3000);
 });
@@ -27,7 +27,7 @@ test.describe("overview figures match the API", () => {
       request,
       "/stats/overview",
     );
-    await page.goto("/");
+    await page.goto("/overview");
     for (const [label, value] of [
       ["Services", stats.services],
       ["Packages", stats.packages],

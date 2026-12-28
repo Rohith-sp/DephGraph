@@ -21,11 +21,11 @@ export function RemediationTable({ steps }: { steps: RemediationStep[] }) {
             <TD className="text-right text-fg2">{s.step}</TD>
             <TD>
               <span className="font-medium">{s.package}</span>{" "}
-              <span className="font-mono text-xs text-fg2">
+              <span className="text-xs text-fg2">
                 {s.from_version} → {s.to_version}
               </span>
             </TD>
-            <TD className="font-mono text-xs">{s.vulns_fixed.join(", ")}</TD>
+            <TD className="text-xs">{s.vulns_fixed.join(", ")}</TD>
             <TD>{s.services_affected.join(", ")}</TD>
             <TD className="text-right">{s.new_coverage}</TD>
             <TD className="text-right">{s.cumulative_coverage_pct.toFixed(1)}%</TD>

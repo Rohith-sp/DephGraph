@@ -4,6 +4,7 @@ import { SavePlan } from "@/components/tables/SavePlan";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { api, getMe } from "@/lib/api";
+import { planTotal } from "@/lib/plan";
 import type { RemediationPlan, RemediationStep } from "@/lib/types";
 
 export default async function RemediationPage({ searchParams }: { searchParams: Promise<{ team_id?: string }> }) {
@@ -35,6 +36,8 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
           })),
         }
       : null;
+  const total = planTotal(steps);
+  const fixed = steps.reduce((n, s) => n + s.new_coverage, 0);
   return (
     <>
       <h1>Remediation</h1>
@@ -57,6 +60,10 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
         <p className="text-fg2">Nothing to remediate for this team.</p>
       ) : (
         <>
+          <p className="max-w-[24em] text-[28px] font-semibold leading-tight tracking-[-0.03em] text-balance">
+            {steps.length} {steps.length === 1 ? "upgrade clears" : "upgrades clear"} {fixed === total ? "all " : `${fixed} of `}
+            {total} findings
+          </p>
           <CoverageCurve steps={steps} />
           <RemediationTable steps={steps} />
           <SavePlan key={teamId} teamId={teamId} saved={saved} />

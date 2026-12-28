@@ -25,7 +25,7 @@ export default async function globalSetup(config: FullConfig) {
   await page.getByLabel("Email").fill(EMAIL);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL((u) => u.pathname === "/");
+  await page.waitForURL((u) => u.pathname === "/overview");
   await page.context().storageState({ path: STATE });
   await browser.close();
 }

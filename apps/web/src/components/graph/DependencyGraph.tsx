@@ -187,7 +187,7 @@ export function DependencyGraph({ graph }: { graph: ServiceGraph }) {
                     variant="outline"
                     aria-pressed={n.id === selected}
                     onClick={() => setSelected(n.id)}
-                    className={cn("font-mono text-xs", n.id === selected && "border-accent")}
+                    className={cn("text-xs", n.id === selected && "border-accent")}
                   >
                     <span
                       aria-hidden
@@ -205,7 +205,7 @@ export function DependencyGraph({ graph }: { graph: ServiceGraph }) {
           <div className="space-y-2">
             <p>
               <span className="font-medium">{sel.name}</span>{" "}
-              <span className="font-mono text-xs text-fg2">{sel.version}</span>
+              <span className="text-xs text-fg2">{sel.version}</span>
             </p>
             <p className="text-fg2">
               {sel.ecosystem} · {sel.is_direct ? "direct dependency" : `transitive, depth ${sel.depth}`}

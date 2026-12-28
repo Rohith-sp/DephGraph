@@ -92,6 +92,7 @@ export default async function SettingsPage() {
   return (
     <>
       <h1>Settings</h1>
+      <div className="grid gap-6 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Connection</CardTitle>
@@ -131,6 +132,7 @@ export default async function SettingsPage() {
           </Table>
         </CardContent>
       </Card>
+      </div>
       {me.teams.map((t) => (
         <TeamCard key={t.team_id} team={t} signIn={signIn} />
       ))}

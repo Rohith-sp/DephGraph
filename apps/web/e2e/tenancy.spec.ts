@@ -23,7 +23,7 @@ test.describe("single-team user", () => {
   });
 
   test("overview counts only the team's services", async ({ page }) => {
-    await page.goto(`${TEAM2}/`);
+    await page.goto(`${TEAM2}/overview`);
     await expect(page.getByRole("main").getByText("Services", { exact: true }).locator("..")).toContainText("2");
   });
 

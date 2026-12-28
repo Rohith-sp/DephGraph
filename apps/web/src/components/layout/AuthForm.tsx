@@ -1,22 +1,28 @@
 "use client";
 
-import { GitFork } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { GitHubButton } from "@/components/layout/GitHubButton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 
-export function AuthForm({ mode, initialError }: { mode: "login" | "register"; initialError?: string }) {
+type Mode = "login" | "register" | "forgot" | "reset";
+const TITLE = { login: "Sign in", register: "Create account", forgot: "Reset your password", reset: "Choose a new password" };
+const SUBMIT = { login: "Sign in", register: "Sign up", forgot: "Email me a reset link", reset: "Save password" };
+const link = "font-medium text-fg underline underline-offset-4 hover:text-accent";
+
+export function AuthForm({ mode, initialError }: { mode: Mode; initialError?: string }) {
   const router = useRouter();
   const [error, setError] = useState(initialError ?? "");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const entry = mode === "login" || mode === "register";
 
   async function go(formEl: HTMLFormElement, magic: boolean) {
     const form = new FormData(formEl);
-    const email = String(form.get("email"));
+    const email = String(form.get("email") ?? "");
     const password = String(form.get("password") ?? "");
     setError("");
     setInfo("");
@@ -26,106 +32,104 @@ export function AuthForm({ mode, initialError }: { mode: "login" | "register"; i
     setBusy(true);
     const auth = createClient().auth;
     const redirectTo = `${window.location.origin}/auth/callback`;
-    const { data, error: err } = magic
-      ? await auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } })
-      : mode === "login"
-        ? await auth.signInWithPassword({ email, password })
-        : await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+    const submit = async () => {
+      if (magic) return auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
+      if (mode === "login") return auth.signInWithPassword({ email, password });
+      if (mode === "register") return auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
+      if (mode === "forgot") return auth.resetPasswordForEmail(email, { redirectTo: `${redirectTo}?next=/reset-password` });
+      return auth.updateUser({ password });
+    };
+    const { data, error: err } = await submit();
     setBusy(false);
     if (err) return setError(err.message);
+    if (mode === "forgot") return setInfo("If that address has an account, a reset link is on its way.");
     // Without email confirmation, sign-up already returns a session.
-    if (magic || (mode === "register" && !data.session)) return setInfo("Check your email to continue.");
-    router.replace("/");
+    if (magic || (mode === "register" && !(data && "session" in data && data.session))) {
+      return setInfo("Check your email to continue.");
+    }
+    router.replace("/overview");
     router.refresh();
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go(e.currentTarget, false);
-      }}
-      className="w-full max-w-sm space-y-5 rounded-xl border border-line bg-card p-6"
-    >
-      <div className="flex items-center gap-2.5 text-base font-medium">
-        <GitFork aria-hidden strokeWidth={1.5} className="h-[18px] w-[18px]" /> DephGraph
-      </div>
-      <h1 className="text-xl">{mode === "login" ? "Sign in" : "Create account"}</h1>
-      <label className="flex flex-col gap-1.5 text-fg2">
-        Email
-        <Input name="email" type="email" required autoComplete="email" />
-      </label>
-      <label className="flex flex-col gap-1.5 text-fg2">
-        Password
-        <Input
-          name="password"
-          type="password"
-          minLength={8}
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          required
-        />
-      </label>
-      {error && (
-        <p role="alert" className="text-crit">
-          {error}
-        </p>
+    <div className="w-full max-w-sm space-y-5">
+      <h1>{TITLE[mode]}</h1>
+      {entry && (
+        <>
+          <GitHubButton next="/overview" size="lg" className="w-full">
+            Continue with GitHub
+          </GitHubButton>
+          <div className="flex items-center gap-3 text-xs text-fg2 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
+            or use email
+          </div>
+        </>
       )}
-      {info && (
-        <p role="status" className="text-fg2">
-          {info}
-        </p>
-      )}
-      <Button type="submit" className="w-full" disabled={busy}>
-        {mode === "login" ? "Sign in" : "Sign up"}
-      </Button>
-      {mode === "login" && (
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
-          disabled={busy}
-          onClick={(e) => {
-            const f = e.currentTarget.form;
-            const email = f?.elements.namedItem("email") as HTMLInputElement | null;
-            if (f && email?.reportValidity()) void go(f, true);
-          }}
-        >
-          Email me a magic link
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full"
-        disabled={busy}
-        onClick={async () => {
-          if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-            return setError("Auth is not configured");
-          }
-          setBusy(true);
-          const { error: err } = await createClient().auth.signInWithOAuth({
-            provider: "github",
-            options: { redirectTo: `${window.location.origin}/auth/callback` },
-          });
-          if (err) {
-            setBusy(false);
-            setError(err.message);
-          }
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(e.currentTarget, false);
         }}
       >
-        Continue with GitHub
-      </Button>
-      <p className="text-fg2">
-        {mode === "login" ? (
-          <Link href="/register" className="hover:text-accent">
-            Need an account? Register
-          </Link>
-        ) : (
-          <Link href="/login" className="hover:text-accent">
-            Have an account? Sign in
-          </Link>
+        {mode !== "reset" && (
+          <label className="flex flex-col gap-1.5 text-fg2">
+            Email
+            <Input name="email" type="email" required autoComplete="email" />
+          </label>
         )}
-      </p>
-    </form>
+        {mode !== "forgot" && (
+          <label className="flex flex-col gap-1.5 text-fg2">
+            Password
+            <Input
+              name="password"
+              type="password"
+              minLength={8}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              required
+            />
+          </label>
+        )}
+        {error && (
+          <p role="alert" className="text-crit">
+            {error}
+          </p>
+        )}
+        {info && (
+          <p role="status" className="text-fg2">
+            {info}
+          </p>
+        )}
+        <Button type="submit" variant={entry ? "outline" : "default"} className="h-11 w-full" disabled={busy}>
+          {SUBMIT[mode]}
+        </Button>
+        {mode === "login" && (
+          <div className="flex justify-between gap-4">
+            <button
+              type="button"
+              className={link}
+              disabled={busy}
+              onClick={(e) => {
+                const f = e.currentTarget.form;
+                const email = f?.elements.namedItem("email") as HTMLInputElement | null;
+                if (f && email?.reportValidity()) void go(f, true);
+              }}
+            >
+              Email me a link
+            </button>
+            <Link href="/forgot-password" className={link}>
+              Forgot password?
+            </Link>
+          </div>
+        )}
+      </form>
+      {mode !== "reset" && (
+        <p className="text-fg2">
+          {mode === "login" ? "New here? " : "Have an account? "}
+          <Link href={mode === "login" ? "/register" : "/login"} className={link}>
+            {mode === "login" ? "Create an account" : "Sign in"}
+          </Link>
+        </p>
+      )}
+    </div>
   );
 }

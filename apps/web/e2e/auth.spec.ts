@@ -5,7 +5,7 @@ test.skip(AUTH_DISABLED, "auth is bypassed in AUTH_DISABLED mode");
 test.use({ storageState: { cookies: [], origins: [] } });
 
 test("unauthenticated visit redirects to /login", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });
@@ -24,12 +24,12 @@ test("login shows dashboard data, sign-out returns to /login", async ({ page }) 
   await page.getByLabel("Email").fill(SIGNOUT_EMAIL);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL((u) => u.pathname === "/");
+  await expect(page).toHaveURL((u) => u.pathname === "/overview");
   await page.goto("/services");
   await expect(page.getByText("api-gateway").first()).toBeVisible();
 
   await page.getByRole("button", { name: /sign out/i }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.goto("/");
+  await page.goto("/overview");
   await expect(page).toHaveURL(/\/login$/);
 });

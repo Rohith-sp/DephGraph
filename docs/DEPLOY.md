@@ -198,6 +198,18 @@ DephGraph is invite-only. Nobody sees data until an admin puts them in a team.
   A repository (plus directory) can belong to one service only.
 - **GitHub sign-in**: use the GitHub App's Client ID and Client secret in Supabase > Authentication >
   Providers > GitHub, with the callback URL Supabase shows there. Email/password stays available.
+  Give the App the account permission "Email addresses: read-only": Supabase reads the user's address from
+  `GET /user/emails`, which a GitHub App cannot call without it.
+- **Repository picker**: the Services page lists the repositories the signed-in user has shared with the
+  GitHub App. It works only when sign-in uses the App's own credentials, as above; an OAuth App token
+  cannot list installations. Three settings:
+  - Supabase > Authentication > URL Configuration: add `<web URL>/**` to the redirect URLs.
+  - Supabase > Authentication > Providers: turn on manual linking, so someone who signed up by email
+    can use "Connect GitHub".
+  - Vercel (web): set `GITHUB_APP_SLUG` if the App is not `dephgraph-rohith`. In the App's settings, set
+    the Setup URL to `<web URL>/services` so people return there after choosing repositories.
+  The GitHub token stays in an httpOnly cookie for at most eight hours; after that the page asks the
+  user to reconnect.
 
 ## Keeping free tiers awake
 

@@ -1,7 +1,7 @@
 // The product's signature: a dependency path as a mono breadcrumb, `service › package version › package version`.
 export function PathChain({ steps }: { steps: { name: string; version?: string }[] }) {
   return (
-    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
+    <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       {steps.map((s, i) => (
         <li key={i} className="flex items-center gap-2">
           {i > 0 && (

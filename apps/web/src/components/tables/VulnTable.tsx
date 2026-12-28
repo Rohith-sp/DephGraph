@@ -12,23 +12,29 @@ export interface VulnQuery {
   sort: "cvss_score" | "published_at";
   order: "asc" | "desc";
   page: number;
+  vuln?: string; // open detail panel
 }
 
 const VARIANT = { CRITICAL: "critical", HIGH: "high", MEDIUM: "medium", LOW: "low" } as const;
 
 export const SeverityBadge = ({ severity }: { severity: Severity | "NONE" | null }) =>
-  severity && severity !== "NONE" ? <Badge variant={VARIANT[severity]}>{severity}</Badge> : <span className="text-fg3">—</span>;
+  severity && severity !== "NONE" ? (
+    <Badge variant={VARIANT[severity]} className="lowercase first-letter:uppercase">
+      {severity}
+    </Badge>
+  ) : <span className="text-fg3">—</span>;
 
 const pageLink =
-  "inline-flex h-8 items-center rounded-lg border border-line-strong bg-raised px-3 font-medium text-fg transition-colors hover:bg-fg/10";
+  "inline-flex h-8 items-center rounded-lg border border-line-strong bg-card px-3 font-medium text-fg transition-colors hover:bg-raised";
 
-const href = (query: VulnQuery, patch: Partial<VulnQuery>) => {
+export const vulnHref = (query: VulnQuery, patch: Partial<VulnQuery>) => {
   const m = { ...query, ...patch };
   const p = new URLSearchParams();
   (["severity", "ecosystem", "q"] as const).forEach((k) => m[k] && p.set(k, m[k]));
   p.set("sort", m.sort);
   p.set("order", m.order);
   p.set("page", String(m.page));
+  if (m.vuln) p.set("vuln", m.vuln);
   return `/vulnerabilities?${p}`;
 };
 
@@ -39,7 +45,7 @@ function SortHeader({ col, label, query }: { col: VulnQuery["sort"]; label: stri
   return (
     <TH aria-sort={active ? (query.order === "desc" ? "descending" : "ascending") : "none"}>
       <Link
-        href={href(query, { sort: col, order, page: 1 })}
+        href={vulnHref(query, { sort: col, order, page: 1, vuln: undefined })}
         className={cn("inline-flex items-center gap-1 transition-colors hover:text-fg", active && "text-fg")}
       >
         {label}
@@ -49,7 +55,15 @@ function SortHeader({ col, label, query }: { col: VulnQuery["sort"]; label: stri
   );
 }
 
-export function VulnTable({ data, query }: { data: VulnerabilityPage; query: VulnQuery }) {
+interface Props {
+  data: VulnerabilityPage;
+  query: VulnQuery;
+  /** The detail panel is open beside the table: leave out the columns it already covers. */
+  compact?: boolean;
+}
+
+export function VulnTable({ data, query, compact = false }: Props) {
+  const extra = compact ? "xl:hidden" : "";
   const pages = Math.max(1, Math.ceil(data.total / data.page_size));
   if (data.items.length === 0) return <p className="text-fg2">No vulnerabilities match.</p>;
   return (
@@ -63,24 +77,33 @@ export function VulnTable({ data, query }: { data: VulnerabilityPage; query: Vul
             <TH>Severity</TH>
             <SortHeader col="cvss_score" label="CVSS" query={query} />
             <SortHeader col="published_at" label="Published" query={query} />
-            <TH className="text-right">Packages</TH>
-            <TH className="text-right">Services</TH>
-            <TH>Fix</TH>
+            <TH className={cn("text-right", extra)}>Packages</TH>
+            <TH className={cn("text-right", extra)}>Services</TH>
+            <TH className={extra}>Fix</TH>
           </TR>
         </THead>
         <TBody>
           {data.items.map((v) => (
-            <TR key={v.vuln_id}>
-              <TD className="whitespace-nowrap font-mono text-xs">{v.osv_id}</TD>
-              <TD>{v.title ?? "—"}</TD>
+            <TR key={v.vuln_id} className={cn(query.vuln === String(v.vuln_id) && "bg-raised")}>
+              <TD className="whitespace-nowrap text-xs">{v.osv_id}</TD>
+              <TD className="min-w-56">
+                <Link
+                  href={vulnHref(query, { vuln: String(v.vuln_id) })}
+                  scroll={false}
+                  aria-current={query.vuln === String(v.vuln_id) ? "true" : undefined}
+                  className="font-medium hover:text-accent"
+                >
+                  {v.title ?? v.osv_id}
+                </Link>
+              </TD>
               <TD>
                 <SeverityBadge severity={v.severity} />
               </TD>
               <TD>{v.cvss_score?.toFixed(1) ?? "—"}</TD>
               <TD className="whitespace-nowrap text-fg2">{v.published_at?.slice(0, 10) ?? "—"}</TD>
-              <TD className="text-right">{v.affected_packages}</TD>
-              <TD className="text-right">{v.affected_services}</TD>
-              <TD>{v.has_fix ? "Yes" : "No"}</TD>
+              <TD className={cn("text-right", extra)}>{v.affected_packages}</TD>
+              <TD className={cn("text-right", extra)}>{v.affected_services}</TD>
+              <TD className={extra}>{v.has_fix ? "Yes" : "No"}</TD>
             </TR>
           ))}
         </TBody>
@@ -91,12 +114,12 @@ export function VulnTable({ data, query }: { data: VulnerabilityPage; query: Vul
         </span>
         <span className="flex gap-2">
           {data.page > 1 && (
-            <Link className={pageLink} href={href(query, { page: data.page - 1 })}>
+            <Link className={pageLink} href={vulnHref(query, { page: data.page - 1, vuln: undefined })}>
               Previous
             </Link>
           )}
           {data.page < pages && (
-            <Link className={pageLink} href={href(query, { page: data.page + 1 })}>
+            <Link className={pageLink} href={vulnHref(query, { page: data.page + 1, vuln: undefined })}>
               Next
             </Link>
           )}

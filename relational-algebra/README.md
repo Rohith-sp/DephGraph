@@ -94,7 +94,7 @@ That file also checks the two nonnegative-value CHECK constraints added to the D
 
 ## 2.1 Insert
 
-| # | Operation | Constraint violated | DBMS action |
+| # | Operation | Constraint violated | Database action |
 |---|---|---|---|
 | I1 | INSERT INTO SERVICE ⟨12, 'billing-svc', 'HIGH', team_id = 9⟩ | **Referential integrity**: there is no TEAM 9 | rejected |
 | I2 | INSERT INTO DEPLOYMENT ⟨service_id = NULL, 3, 'PROD', …⟩ | **Entity integrity**: part of the primary key is NULL | rejected |

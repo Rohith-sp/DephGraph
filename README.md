@@ -106,7 +106,7 @@ docker compose up -d --build --wait
 
 This starts PostgreSQL, MongoDB and Redis, an `init` step that applies migrations, seeds an empty
 database and mints a development token, the API on http://localhost:8000 and the dashboard on
-http://localhost:3000. All ports bind to `127.0.0.1`; the local web container runs without Supabase
+http://localhost:3000/overview. All ports bind to `127.0.0.1`; the local web container runs without Supabase
 auth, so do not expose it.
 
 ```bash
@@ -208,10 +208,9 @@ DephGraph/
 | [dfd/README.md](dfd/README.md) | Data flow diagrams: context, system and ingestion levels |
 | [collectors/README.md](collectors/README.md) | Runtime collector setup |
 
-## Course project
+## Database design
 
-DephGraph is the course project for Database Management Systems (CD252IA) at RV College of Engineering.
-The database design was done first and the application was built on it. The MySQL 8.4 course schema has
+The database design was done first and the application was built on it. The MySQL 8.4 design schema has
 the same 23 core tables; the mapping to the PostgreSQL product schema is in
 [er-diagram/README.md](er-diagram/README.md#course-schema-and-product-schema).
 

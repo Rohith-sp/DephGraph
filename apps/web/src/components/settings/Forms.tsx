@@ -123,7 +123,7 @@ export function MemberControls({ teamId, userId, role }: { teamId: number; userI
   );
 }
 
-function importMessage(status: string | null | undefined, repo: string) {
+export function importMessage(status: string | null | undefined, repo: string) {
   switch (status) {
     case "imported":
     case "unchanged":
@@ -166,7 +166,7 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
       </label>
       <label className="flex flex-col gap-1.5 text-fg2">
         GitHub repository URL
-        <Input name="repo" required placeholder="https://github.com/owner/repo" className="w-80" />
+        <Input name="repo" required placeholder="https://github.com/owner/repo" className="w-80 max-w-full" />
       </label>
       <label className="flex flex-col gap-1.5 text-fg2">
         Directory (monorepo)

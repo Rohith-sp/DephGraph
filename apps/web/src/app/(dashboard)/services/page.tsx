@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { AddServiceForm } from "@/components/settings/Forms";
+import { Suspense } from "react";
+import { AddService } from "@/components/settings/AddService";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api, getMe } from "@/lib/api";
 import type { Service } from "@/lib/types";
@@ -15,14 +16,9 @@ export default async function ServicesPage() {
     <>
       <h1>Services</h1>
       {adminTeams.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Add service</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <AddServiceForm teams={adminTeams} />
-          </CardContent>
-        </Card>
+        <Suspense fallback={<Skeleton className="h-56 w-full rounded-2xl" />}>
+          <AddService teams={adminTeams} services={services} />
+        </Suspense>
       )}
       {services.length === 0 ? (
         <p className="text-fg2">No services registered yet.</p>
@@ -48,7 +44,7 @@ export default async function ServicesPage() {
                   </Link>
                 </TD>
                 <TD>{s.team_name}</TD>
-                <TD className="font-mono text-xs text-fg2">{s.language ?? "—"}</TD>
+                <TD className="text-xs text-fg2">{s.language ?? "—"}</TD>
                 <TD className="text-right">{s.package_count}</TD>
                 <TD className="text-right">{s.vuln_count}</TD>
                 <TD className="text-right">

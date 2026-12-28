@@ -6,7 +6,7 @@ is the course demonstration of the normalised design.*
 
 DephGraph was built on two tracks:
 
-- **Course track (DBMS):** the design and SQL work the syllabus asks for, built on the MySQL schema
+- **Database design track:** the design and SQL work the syllabus asks for, built on the MySQL schema
   in `er-diagram/schema.sql`.
 - **Product track:** the web application in `apps/`, built on the PostgreSQL migrations in
   `apps/api/migrations/`.
@@ -25,7 +25,7 @@ DephGraph was built on two tracks:
 | 4. SQL: DDL, seed, constraint demos, Q1–Q7, complex SQL | Unit III | [`sql/`](../sql/README.md) | completed 21 Nov 2026 |
 | 5. Transactions, schedules, 2PL, isolation levels | Unit IV | [`transactions/`](../transactions/README.md) | completed 21 Nov 2026 |
 | 6. NoSQL (MongoDB, Redis, replication, sharding) | Unit V | [`docs/COURSEWORK.md`](COURSEWORK.md#phase-6--nosql) | completed 22 Nov 2026 |
-| Report and viva guide | — | kept outside the repository | completed 22 Nov 2026 (RVCE format, 20 pages, with a Results & Analysis chapter) |
+| Report and viva guide | — | kept outside the repository | completed 22 Nov 2026 (20 pages, with a Results & Analysis chapter) |
 
 ### Phase 4 — SQL
 

@@ -3,7 +3,7 @@
 
 **Version**: 1.0.0  
 **Date**: November 1, 2026  
-**Author**: Rakshak S (RVCE, 4th Sem CSE)  
+**Author**: Rakshak S  
 **Status**: Fully implemented and deployed (23 Nov 2026)  
 **Short name**: DephGraph  
 

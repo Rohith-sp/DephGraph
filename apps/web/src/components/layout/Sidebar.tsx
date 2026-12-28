@@ -1,49 +1,46 @@
 "use client";
 
-import { Boxes, GitFork, LayoutDashboard, Network, Settings, ShieldAlert, Wrench } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/services", label: "Services", icon: Boxes },
-  { href: "/vulnerabilities", label: "Vulnerabilities", icon: ShieldAlert },
-  { href: "/remediation", label: "Remediation", icon: Wrench },
-  { href: "/clusters", label: "Clusters", icon: Network },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/overview", label: "Overview" },
+  { href: "/services", label: "Services" },
+  { href: "/vulnerabilities", label: "Vulnerabilities" },
+  { href: "/remediation", label: "Remediation" },
+  { href: "/clusters", label: "Clusters" },
+  { href: "/settings", label: "Settings" },
 ];
 
-// A column on desktop; a scrolling row under the brand on narrow screens.
-export function Sidebar() {
+// A column on desktop; on narrow screens the brand and account sit above a scrolling row of links.
+export function Sidebar({ account }: { account: React.ReactNode }) {
   const path = usePathname();
   return (
-    <nav
-      aria-label="Main"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-side p-3 md:sticky md:top-0 md:h-screen md:w-60 md:flex-col md:items-stretch md:gap-0.5 md:overflow-visible md:border-b-0 md:border-r md:p-4"
-    >
-      <div className="flex h-9 shrink-0 items-center gap-2.5 px-2.5 text-base font-medium md:mb-6">
-        <GitFork aria-hidden strokeWidth={1.5} className="h-[18px] w-[18px]" /> DephGraph
-      </div>
-      {LINKS.map(({ href, label, icon: Icon }) => {
-        const active = href === "/" ? path === "/" : path.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? "page" : undefined}
-            className={cn(
-              "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 transition-colors",
-              active
-                ? "bg-raised text-fg shadow-[inset_0_1px_0_rgb(var(--fg)/0.08)]"
-                : "text-fg2 hover:bg-raised/60 hover:text-fg",
-            )}
-          >
-            <Icon aria-hidden strokeWidth={1.5} className={cn("h-4 w-4", active ? "text-accent" : "text-fg3")} />
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 bg-gradient-to-b from-[#cfe0ff] to-side p-3 md:sticky md:top-0 md:h-screen md:w-56 md:flex-col md:flex-nowrap md:items-stretch md:gap-5 md:p-4">
+      <div className="px-3 text-xl font-semibold tracking-[-0.03em] md:pt-3">DephGraph</div>
+      <nav
+        aria-label="Main"
+        className="order-last flex w-full gap-1 overflow-x-auto p-0.5 md:order-none md:flex-1 md:flex-col md:overflow-visible"
+      >
+        {LINKS.map(({ href, label }) => {
+          const active = path.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex h-10 shrink-0 items-center rounded-lg px-3 font-medium transition-colors",
+                active ? "bg-card text-fg" : "text-fg2 hover:bg-card/50 hover:text-fg",
+              )}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="ml-auto min-w-0 md:ml-0">{account}</div>
+    </div>
   );
 }
