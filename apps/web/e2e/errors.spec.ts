@@ -13,6 +13,23 @@ test("a non-numeric service id is a 404 page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
 });
 
+test("an address that matches no page leads back home", async ({ page }) => {
+  await page.goto("/no-such-page");
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await clickToUrl(page, page.getByRole("link", { name: "Back to home" }), /\/$/);
+});
+
+for (const [path, name, to] of [
+  ["/login", "Back to home", /\/$/],
+  ["/register", "Back to home", /\/$/],
+  ["/forgot-password", "Back to sign in", /\/login$/],
+  ["/reset-password", "Back to overview", /\/overview$/],
+] as const)
+  test(`${path} has a way back`, async ({ page }) => {
+    await page.goto(path);
+    await clickToUrl(page, page.getByRole("link", { name }), to);
+  });
+
 test.describe("API down", () => {
   test.skip(!AUTH_DISABLED, "second server runs without auth only in AUTH_DISABLED mode");
 

@@ -11,6 +11,12 @@ import { createClient } from "@/lib/supabase/client";
 type Mode = "login" | "register" | "forgot" | "reset";
 const TITLE = { login: "Sign in", register: "Create account", forgot: "Reset your password", reset: "Choose a new password" };
 const SUBMIT = { login: "Sign in", register: "Sign up", forgot: "Email me a reset link", reset: "Save password" };
+const BACK = {
+  login: { href: "/", label: "Back to home" },
+  register: { href: "/", label: "Back to home" },
+  forgot: { href: "/login", label: "Back to sign in" },
+  reset: { href: "/overview", label: "Back to overview" },
+};
 const link = "font-medium text-fg underline underline-offset-4 hover:text-accent";
 
 export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mode; initialError?: string; next?: string }) {
@@ -53,6 +59,9 @@ export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mod
 
   return (
     <div className="w-full max-w-sm space-y-5">
+      <Link href={BACK[mode].href} className="-ml-1 inline-flex min-h-11 items-center gap-2 px-1 text-fg2 underline-offset-4 hover:text-fg hover:underline">
+        <span aria-hidden>←</span> {BACK[mode].label}
+      </Link>
       <h1>{TITLE[mode]}</h1>
       {entry && (
         <>

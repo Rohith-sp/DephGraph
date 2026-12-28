@@ -40,8 +40,10 @@ export async function middleware(req: NextRequest) {
   // Verifies the JWT locally against the project's cached JWKS; no round trip to Supabase per request.
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims && !isPublic) return toLogin();
-  // The landing page is for visitors; keep any session cookie refreshed above.
-  if (data?.claims && pathname === "/") {
+  // These pages are for visitors; keep any session cookie refreshed above. A failed attempt to connect GitHub
+  // returns to /login with an error, which must stay readable.
+  const visitorPage = pathname === "/" || ((pathname === "/login" || pathname === "/register") && !req.nextUrl.searchParams.has("error"));
+  if (data?.claims && visitorPage) {
     const home = NextResponse.redirect(new URL("/overview", req.url));
     res.cookies.getAll().forEach((c) => home.cookies.set(c));
     return home;

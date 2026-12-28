@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 
@@ -19,6 +19,12 @@ interface Props extends ButtonProps {
 export function GitHubButton({ next, link = false, children, ...p }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Coming back from GitHub with the browser's Back button can restore this page as it was left: still busy.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => e.persisted && setBusy(false);
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
   return (
     <div>
       <Button
