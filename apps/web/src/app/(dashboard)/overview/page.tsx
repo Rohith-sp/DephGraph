@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Bars } from "@/components/charts/Bars";
 import { MetricCard } from "@/components/layout/MetricCard";
 import { Mascot } from "@/components/mascot/Mascot";
+import type { Mood } from "@/components/mascot/MascotArt";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, getMe } from "@/lib/api";
@@ -30,13 +31,15 @@ function Banner({
   action,
   lines,
   mood,
+  finds,
   children,
 }: {
   title: string;
   text: string;
   action: { href: string; label: string };
   lines: string[];
-  mood?: "happy" | "worried";
+  mood?: Mood;
+  finds?: boolean;
   children?: React.ReactNode;
 }) {
   return (
@@ -55,7 +58,7 @@ function Banner({
       </div>
       <div className="flex items-end gap-7">
         {children}
-        <Mascot size={112} mood={mood} lines={lines} />
+        <Mascot size={128} light mood={mood} finds={finds} lines={lines} />
       </div>
     </section>
   );
@@ -68,7 +71,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
         title="Add your first service"
         text="Pick a GitHub repository. DephGraph reads its lockfile and lists every package in it."
         action={{ href: "/services", label: "Add a service" }}
-        lines={["Hi, I’m Dex. I open the box and show you what’s inside.", "I’m empty right now. Give me a repository."]}
+        lines={["Hi, I’m Dex. I keep hold of every package you use.", "Give me a repository and I’ll check it."]}
       />
     );
   if (stats.packages === 0)
@@ -77,12 +80,13 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
         title="No packages yet"
         text="Your services have no imported dependencies. Install the GitHub App on the repository, or push a commit with a lockfile."
         action={{ href: "/services", label: "Open services" }}
-        lines={["Nothing to unpack yet.", "I need a lockfile, like package-lock.json or poetry.lock."]}
+        lines={["Nothing to hold yet.", "I need a lockfile, like package-lock.json or poetry.lock."]}
       />
     );
   if (stats.open_vulns === 0)
     return (
       <Banner
+        mood="cheer"
         title="No open vulnerabilities"
         text={`${stats.packages.toLocaleString("en-US")} packages checked against OSV.dev.`}
         action={{ href: "/services", label: "See your services" }}
@@ -94,6 +98,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
     return (
       <Banner
         mood="worried"
+        finds
         title={`${stats.open_vulns} open ${stats.open_vulns === 1 ? "vulnerability" : "vulnerabilities"}`}
         text="None of them has a fixed version to upgrade to yet."
         action={{ href: "/vulnerabilities", label: "See the list" }}
@@ -104,6 +109,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
   return (
     <Banner
       mood={stats.critical_vulns > 0 ? "worried" : "happy"}
+      finds
       title={`Upgrade ${step.package} first`}
       text={`One upgrade clears ${step.new_coverage} of the ${team.name} team’s ${total} open findings. Go from ${step.from_version} to ${step.to_version}.`}
       action={{ href: `/remediation?team_id=${team.team_id}`, label: "Open the plan" }}

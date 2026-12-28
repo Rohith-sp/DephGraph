@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { deleteService, rescan } from "@/app/actions";
+import { MascotBusy } from "@/components/mascot/MascotArt";
 import { Button } from "@/components/ui/button";
 
 export function ServiceActions({ serviceId, name, admin }: { serviceId: number; name: string; admin: boolean }) {
@@ -39,7 +40,8 @@ export function ServiceActions({ serviceId, name, admin }: { serviceId: number; 
       </div>
     );
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2">
+      {pending && <MascotBusy>Checking every package…</MascotBusy>}
       <Button size="sm" variant="outline" disabled={pending} onClick={check}>
         {pending ? "Checking…" : "Check again now"}
       </Button>

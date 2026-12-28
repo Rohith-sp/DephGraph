@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MascotArt } from "@/components/mascot/MascotArt";
 import { tab } from "@/components/ui/tabs";
 import type { GraphNode, ServiceGraph } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -153,6 +154,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
       : `${vulnerable.length ? "Red packages have a known vulnerability." : "None of these has a known vulnerability."} No indirect packages were found; a lockfile shows what each package brings with it.`;
   };
 
+  const alarming = picked ? tree.byId.get(picked)!.vuln_count > 0 : vulnerable.length > 0;
   const flat = columns.length === 1;
   return (
     <div>
@@ -227,9 +229,12 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
           ))}
         </div>
       </div>
-      <p aria-live="polite" className="mt-3.5 min-h-[3em] max-w-[60em]">
-        {sentence()}
-      </p>
+      <div className="mt-4 flex items-center gap-4">
+        <MascotArt size={84} mood={alarming ? "worried" : vulnerable.length ? "happy" : "cheer"} finds={alarming} lifted={alarming && !!picked} />
+        <p aria-live="polite" className="min-h-[3em] max-w-[60em]">
+          {sentence()}
+        </p>
+      </div>
       {picked && tree.ways(picked).length > 1 && (
         <div className="mt-2">
           <h2 className="text-base">Every way in{tree.ways(picked).length === MAX_WAYS && " (first 5)"}</h2>

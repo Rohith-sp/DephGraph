@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { readAdvisory } from "@/app/actions";
+import { MascotArt } from "@/components/mascot/MascotArt";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -211,7 +212,10 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
         </div>
       </form>
       {!selected ? (
-        <p className="text-fg2">Nothing matches. Clear the search or pick another filter.</p>
+        <div className="flex items-center gap-4">
+          <MascotArt size={80} mood="lost" />
+          <p className="text-fg2">Nothing matches. Clear the search or pick another filter.</p>
+        </div>
       ) : (
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div>

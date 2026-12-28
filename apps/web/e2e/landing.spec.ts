@@ -14,11 +14,11 @@ test.describe("signed out", () => {
   });
 });
 
-test("Dex opens when pressed and says something", async ({ page }) => {
+test("Dex lifts a package when pressed and says something", async ({ page }) => {
   await page.goto("/overview");
   const dex = await hydrated(page.getByRole("button", { name: /^Dex/ }));
   await dex.click();
-  await expect(dex.locator("svg")).toHaveAttribute("data-open", "true");
+  await expect(dex.locator("svg")).toHaveAttribute("data-lifted", "true");
   await expect(dex.locator("xpath=..").getByRole("status")).not.toBeEmpty();
 });
 

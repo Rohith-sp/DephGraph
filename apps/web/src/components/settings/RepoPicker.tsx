@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addService } from "@/app/actions";
+import { MascotBusy } from "@/components/mascot/MascotArt";
 import { importMessage } from "@/components/settings/Forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,7 @@ export function RepoPicker({ repos, teams }: Props) {
           </label>
         )}
       </div>
+      {pending && <MascotBusy>Reading the lockfile and checking every package…</MascotBusy>}
       {shown.length === 0 ? (
         <p className="text-fg2">No repository matches.</p>
       ) : (

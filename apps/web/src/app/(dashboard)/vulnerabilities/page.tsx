@@ -39,7 +39,11 @@ export default async function VulnerabilitiesPage({ searchParams }: { searchPara
       <h1>Vulnerabilities</h1>
       {first.total === 0 ? (
         <div className="mt-6 flex items-center gap-5">
-          <Mascot size={96} />
+          <Mascot
+            size={112}
+            mood={services.some((s) => s.package_count > 0) ? "cheer" : "happy"}
+            lines={["New advisories are checked against your packages every day."]}
+          />
           <p className="max-w-[26em] text-fg2">
             {services.some((s) => s.package_count > 0)
               ? "Nothing open. No package in production has a known vulnerability."

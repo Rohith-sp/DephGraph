@@ -86,11 +86,14 @@ export default function LandingPage() {
             <div className="flex items-end gap-7">
               <Scan />
               <Mascot
-                size={120}
+                size={148}
+                finds
+                play
+                aside
                 lines={[
-                  "Hi, I’m Dex. Press me again.",
-                  "You install one package. This many come along.",
-                  "I open the box and check every one.",
+                  "Hi, I’m Dex. I hold every package your project uses.",
+                  "You didn’t install this one. Another package brought it in.",
+                  "I check them all, so you know which one to upgrade.",
                 ]}
               />
             </div>

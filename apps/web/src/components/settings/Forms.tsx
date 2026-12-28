@@ -13,6 +13,7 @@ import {
   revokeToken,
   setMemberRole,
 } from "@/app/actions";
+import { MascotBusy } from "@/components/mascot/MascotArt";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -201,6 +202,11 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
       <Button type="submit" disabled={pending}>
         Add service
       </Button>
+      {pending && (
+        <div className="basis-full">
+          <MascotBusy>Reading the lockfile and checking every package…</MascotBusy>
+        </div>
+      )}
     </form>
   );
 }
