@@ -5,6 +5,7 @@ import { apiBaseUrl } from "@/lib/runtime";
 
 export const runtime = "nodejs";
 export const maxDuration = 300; // Hobby maximum; covers the whole after() review
+const FORWARD_TIMEOUT = 90_000; // ms; three attempts and the pauses between them fit in maxDuration
 
 function validSignature(body: string, header: string | null, secret: string): boolean {
   if (!header) return false;
@@ -37,13 +38,13 @@ export async function POST(req: Request) {
 
 // FastAPI stores a delivery before reviewing it, so once it has answered nothing is lost (a failed
 // review is retried by its cron sweeper). Only a delivery that never reaches it is at risk, hence
-// the retries on network errors and 5xx; GitHub's "Redeliver" is the last resort and is idempotent.
+// the retries on timeouts, network errors and 5xx; GitHub's "Redeliver" is the last resort and is idempotent.
 async function forward(url: string, headers: Headers, body: string, delivery: string | null) {
   let failure = "";
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, 2000 * 4 ** (attempt - 1))); // 2 s, then 8 s
     try {
-      const res = await fetch(url, { method: "POST", headers, body });
+      const res = await fetch(url, { method: "POST", headers, body, signal: AbortSignal.timeout(FORWARD_TIMEOUT) });
       if (res.ok) return;
       failure = `status ${res.status}: ${await res.text()}`;
       if (res.status < 500) break; // rejected, not unavailable: retrying cannot help

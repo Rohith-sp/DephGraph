@@ -21,21 +21,25 @@ router = APIRouter(dependencies=[Depends(get_current_user)], tags=["vulnerabilit
 SORT_COLUMNS = {"cvss_score": "v.cvss_score", "published_at": "v.published_at"}  # whitelist
 LIKE_ESCAPES = str.maketrans({c: f"\\{c}" for c in "\\%_"})  # search text is literal
 # `mine`: (vuln, package, service) hits in the caller's latest production deployments. A vulnerability
-# is visible only if it has a hit, and its counts are within the caller's teams.
+# is visible only if it has a hit, and its counts are within the caller's teams. Waived hits do not
+# count, as in the overview, the plan and the alerts.
 MINE = f"""{LATEST},
 mine AS (
   SELECT DISTINCT a.vuln_id, a.package_id, a.version_string, a.fixed_in, l.service_id
   FROM latest l
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
-  WHERE l.service_id IN ({MY_SERVICES}))"""
+  WHERE l.service_id IN ({MY_SERVICES}) AND NOT EXISTS (
+    SELECT 1 FROM waived_for w
+    WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
+      AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE)))"""
 SELECT = """
 SELECT v.vuln_id, v.osv_id, v.title, v.severity, v.cvss_score, v.published_at,
   (SELECT COUNT(DISTINCT m.package_id) FROM mine m WHERE m.vuln_id = v.vuln_id)
     AS affected_packages,
   (SELECT COUNT(DISTINCT m.service_id) FROM mine m WHERE m.vuln_id = v.vuln_id)
     AS affected_services,
-  EXISTS (SELECT 1 FROM affects a WHERE a.vuln_id = v.vuln_id AND a.fixed_in IS NOT NULL)
+  EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id AND m.fixed_in IS NOT NULL)
     AS has_fix
 FROM vulnerability v
 """
@@ -59,8 +63,8 @@ WHERE EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id
        OR EXISTS (SELECT 1 FROM mine m JOIN package p ON p.package_id = m.package_id
                   WHERE m.vuln_id = v.vuln_id AND p.name ILIKE CAST(:q AS TEXT)))
   AND (CAST(:ecosystem AS TEXT) IS NULL OR EXISTS (
-        SELECT 1 FROM affects a JOIN package p ON p.package_id = a.package_id
-        WHERE a.vuln_id = v.vuln_id AND p.ecosystem = CAST(:ecosystem AS TEXT)))
+        SELECT 1 FROM mine m JOIN package p ON p.package_id = m.package_id
+        WHERE m.vuln_id = v.vuln_id AND p.ecosystem = CAST(:ecosystem AS TEXT)))
 """
 
 

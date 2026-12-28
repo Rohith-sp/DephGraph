@@ -38,8 +38,9 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
         if r["fixed_in"]:
             by_pkg.setdefault(r["package_id"], []).append(r)
     # element = (service, package, vuln): upgrading P in one service must not mark Q's rows fixed
+    findings = {(r["service_id"], r["package_id"], r["vuln_id"]) for r in open_rows}
     steps = greedy_set_cover(
-        {(r["service_id"], r["package_id"], r["vuln_id"]) for r in open_rows},
+        findings,
         {pid: {(r["service_id"], pid, r["vuln_id"]) for r in rs} for pid, rs in by_pkg.items()},
     )
     plan = []
@@ -63,6 +64,7 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "services_affected": sorted({r["service_name"] for r in rs}),
                 "new_coverage": s["new_coverage"],
                 "cumulative_coverage_pct": s["cumulative_coverage_pct"],
+                "total_findings": len(findings),
             }
         )
     return plan
@@ -100,7 +102,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member)
+    return await cached_json(request, build, member, ver="v2:")  # v1 lacks total_findings
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)

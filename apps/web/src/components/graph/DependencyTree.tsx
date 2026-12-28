@@ -86,7 +86,8 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
     ...(observed ? [{ id: "running" as const, label: `${running.length} vulnerable and running`, nodes: running }] : []),
   ];
   const [mode, setMode] = useState<Mode>(crowded ? (vulnerable.length ? "vulnerable" : "installed") : "all");
-  const [picked, setPicked] = useState<string | null>(null);
+  const [pick, setPicked] = useState<string | null>(null);
+  const picked = pick && tree.byId.has(pick) ? pick : null; // a refresh can remove the package
 
   const chosen = modes.find((m) => m.id === mode)!.nodes;
   const plain = !picked && (mode === "all" || crowded); // a crowded tree shows only the matches anyway

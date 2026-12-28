@@ -90,6 +90,10 @@ async def test_service_list_counts_honour_waivers_like_overview(client, auth, re
         )
     await cache.bump(catalog=True)  # direct SQL, not an API write
     assert (await vulns())[0] == 0
+    listed = (await client.get("/vulnerabilities?page_size=100", headers=auth)).json()["data"]
+    overview = (await client.get("/stats/overview", headers=auth)).json()["data"]
+    assert listed["total"] == overview["open_vulns"]
+    assert all(s["service_id"] != 1 for v in listed["items"] for s in v["services"])
 
 
 # A2 / A3 + auth edge cases ----------------------------------------------------------------------

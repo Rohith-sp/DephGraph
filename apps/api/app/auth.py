@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import DbSession, get_redis
-from app.services import cache
+from app.services import cache, http
 
 log = structlog.get_logger()
 bearer = HTTPBearer(auto_error=False)
@@ -28,6 +28,7 @@ _jwks_fetched = -math.inf  # never; 0.0 would read as "just now" on a machine th
 _jwks_lock = asyncio.Lock()
 _JWKS_ALGS = {"ES256": "EC", "RS256": "RSA"}  # alg -> JWK kty
 JWKS_COOLDOWN = 30  # seconds between refetches, so forged kids cannot hammer Supabase
+JWKS_RETRY = 2  # seconds after a failed fetch: valid logins are rejected until one succeeds
 
 
 async def _signing_key(kid: str) -> dict[str, Any]:
@@ -43,10 +44,17 @@ async def _signing_key(kid: str) -> dict[str, Any]:
             _jwks_fetched = time.monotonic()
             try:
                 async with httpx.AsyncClient(timeout=5) as c:
-                    r = await c.get(f"{settings.supabase_url}/auth/v1/.well-known/jwks.json")
+                    r = await http.request(
+                        c,
+                        "GET",
+                        f"{settings.supabase_url}/auth/v1/.well-known/jwks.json",
+                        attempts=2,
+                    )
                     r.raise_for_status()
                 _jwks.update({k["kid"]: k for k in r.json()["keys"]})
             except (httpx.HTTPError, KeyError, ValueError) as e:
+                _jwks_fetched += JWKS_RETRY - JWKS_COOLDOWN
+                log.warning("jwks_fetch_failed", error=str(e))
                 raise jwt.InvalidTokenError(f"JWKS fetch failed: {e}") from e
     if kid not in _jwks:
         raise jwt.InvalidTokenError("Unknown signing key")

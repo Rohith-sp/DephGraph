@@ -31,12 +31,14 @@ export function Plan({ teamId, steps, total }: { teamId: number; steps: Remediat
     start(async () => {
       const r = await savePlan(teamId);
       if (!r.ok) return void toast.error(r.error);
-      const { plan_id, actions } = r.value; // one action per step, in the same order
+      const { plan_id, actions } = r.value;
+      // The server plans again when it saves, so its steps can differ from the ones shown: match by
+      // upgrade, never by position. If they do differ, the refreshed page replaces this list.
       setRows((prev) =>
-        prev.map((row, i) => ({
-          ...row,
-          saved: actions[i] ? { plan: plan_id, seq: actions[i].action_seq, status: actions[i].status } : null,
-        })),
+        prev.map(({ step }) => {
+          const a = actions.find((x) => x.description?.startsWith(`Upgrade ${step.package} ${step.from_version} -> ${step.to_version} (fixes `));
+          return { step, saved: a ? { plan: plan_id, seq: a.action_seq, status: a.status } : null };
+        }),
       );
       toast.success("Plan saved");
     });

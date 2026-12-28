@@ -151,6 +151,8 @@ export function importMessage(status: string | null | undefined, repo: string) {
     case "imported":
     case "unchanged":
       return "Service added, dependencies imported";
+    case "no_manifest":
+      return "Service added, but no supported lockfile or manifest was found there. Push one to import its dependencies";
     case "not_installed":
       return `Service added. Install the DephGraph GitHub App on ${repo} to import dependencies`;
     case "failed":

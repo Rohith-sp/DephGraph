@@ -12,7 +12,7 @@ import { SEVERITIES, sevColor, severityName } from "@/lib/severity";
 import type { RemediationStep, Service, StatsOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/** The single upgrade that fixes the most, across the caller's teams. */
+/** The single upgrade that fixes the most, across the caller's teams; `failed` when a plan did not load. */
 async function bestStep() {
   const { teams } = await getMe();
   const plans = await Promise.all(
@@ -22,7 +22,8 @@ async function bestStep() {
         .catch(() => null), // the banner is a shortcut; the page works without it
     ),
   );
-  return plans.filter((p) => p?.step).sort((a, b) => b!.step.new_coverage - a!.step.new_coverage)[0];
+  const best = plans.filter((p) => p?.step).sort((a, b) => b!.step.new_coverage - a!.step.new_coverage)[0];
+  return { best, failed: plans.includes(null) };
 }
 
 function Banner({
@@ -93,16 +94,16 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
         lines={["All clear. I checked every package.", "New advisories are checked against your packages every day."]}
       />
     );
-  const best = await bestStep();
+  const { best, failed } = await bestStep();
   if (!best)
     return (
       <Banner
         mood="worried"
         finds
         title={`${stats.open_vulns} open ${stats.open_vulns === 1 ? "vulnerability" : "vulnerabilities"}`}
-        text="None of them has a fixed version to upgrade to yet."
+        text={failed ? "The upgrade plan could not be loaded. Reload the page to try again." : "None of them has a fixed version to upgrade to yet."}
         action={{ href: "/vulnerabilities", label: "See the list" }}
-        lines={["No upgrade fixes these yet.", "Check which services they reach."]}
+        lines={[failed ? "I couldn’t work out the upgrades just now." : "No upgrade fixes these yet.", "Check which services they reach."]}
       />
     );
   const { step, team, total } = best;

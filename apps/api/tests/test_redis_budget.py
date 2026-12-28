@@ -1,7 +1,13 @@
 """Redis commands per dashboard page load (Upstash bills per command)."""
 
-from redis.asyncio.client import Pipeline
+import asyncio
 
+import pytest
+from redis.asyncio import Redis
+from redis.asyncio.client import Pipeline
+from redis.exceptions import RedisError
+
+from app import database
 from app.database import get_redis
 from app.services import cache
 
@@ -43,3 +49,16 @@ async def test_page_load_stays_within_its_redis_budget(client, auth, monkeypatch
     cold, warm = await load(client, auth, sent), await load(client, auth, sent)
     print(f"redis commands: cold={cold} warm={warm}")
     assert cold <= 16 and warm <= 9  # measured; raise only with a reason
+
+
+async def test_a_redis_that_stops_answering_fails_instead_of_hanging():
+    silent = await asyncio.start_server(lambda r, w: asyncio.sleep(30), "127.0.0.1", 0)
+    kwargs = database.redis_client.connection_pool.connection_kwargs
+    assert kwargs["socket_timeout"] and kwargs["socket_connect_timeout"]
+    client = Redis(
+        port=silent.sockets[0].getsockname()[1], socket_timeout=kwargs["socket_timeout"]
+    )
+    with pytest.raises(RedisError):
+        await asyncio.wait_for(client.ping(), 10)
+    await client.aclose()
+    silent.close()

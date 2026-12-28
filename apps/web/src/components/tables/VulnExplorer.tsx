@@ -21,17 +21,26 @@ const packages = (v: Vulnerability) => v.hits.map((h) => `${h.name} ${h.version}
 /** The advisory's own description, fetched when asked for. Mount with a key per vulnerability. */
 function FullText({ id }: { id: number }) {
   const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const load = () =>
     start(async () => {
       const r = await readAdvisory(id);
       const about = (a: Advisory) => [a.summary !== a.title && a.summary, a.details].filter(Boolean).join("\n\n");
-      setText(r.ok ? about(r.value) || "The advisory has no description." : `Could not load it: ${r.error}`);
+      if (r.ok) setText(about(r.value) || "The advisory has no description.");
+      else setError(r.error);
     });
   return text === null ? (
-    <Button variant="outline" size="sm" className="mt-4" disabled={pending} onClick={load}>
-      {pending ? "Loading…" : "Read the advisory"}
-    </Button>
+    <>
+      <Button variant="outline" size="sm" className="mt-4" disabled={pending} onClick={load}>
+        {pending ? "Loading…" : error ? "Try again" : "Read the advisory"}
+      </Button>
+      {error && !pending && (
+        <p role="alert" className="mt-2 text-sm text-fg2">
+          Could not load it: {error}
+        </p>
+      )}
+    </>
   ) : (
     <p tabIndex={0} role="region" aria-label="Advisory text" className="mt-4 max-h-64 overflow-y-auto whitespace-pre-line break-words text-sm text-fg2">
       {text}

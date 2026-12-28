@@ -2,7 +2,7 @@ import { Mascot } from "@/components/mascot/Mascot";
 import { Plan } from "@/components/tables/Plan";
 import { tab } from "@/components/ui/tabs";
 import { api, getMe } from "@/lib/api";
-import { planTotal } from "@/lib/plan";
+import { planKey, planTotal } from "@/lib/plan";
 import type { RemediationStep, StatsOverview } from "@/lib/types";
 
 export default async function RemediationPage({ searchParams }: { searchParams: Promise<{ team_id?: string }> }) {
@@ -46,7 +46,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             Each step picks the package that clears the most findings still open.
             {fixed < total && " The rest have no fixed version yet."}
           </p>
-          <Plan key={teamId} teamId={teamId} steps={steps} total={total} />
+          <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} />
         </>
       )}
     </>

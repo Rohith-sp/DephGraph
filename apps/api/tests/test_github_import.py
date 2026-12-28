@@ -416,12 +416,12 @@ async def test_a_moved_service_imports_the_same_commit_again(client, reseed):
         router.get(f"{API}/repos/acme/shop/contents/api").respond(404)
         body = {"team_id": tid, "repo_url": "https://github.com/acme/shop"}
         r = await client.post("/services", json=body, headers=h)
-        assert r.json()["data"]["import_status"] == "imported"
+        assert r.json()["data"]["import_status"] == "no_manifest"
         sid = r.json()["data"]["service_id"]
         again = await client.patch(f"/services/{sid}", json={"name": "x"}, headers=h)
         assert again.json()["data"]["import_status"] is None
         moved = await client.patch(f"/services/{sid}", json={"root_path": "api"}, headers=h)
-        assert moved.json()["data"]["import_status"] == "imported"  # not "unchanged"
+        assert moved.json()["data"]["import_status"] == "no_manifest"  # not "unchanged"
 
 
 async def test_reinstall_refreshes_the_installation_id_and_still_matches(client, reseed):
@@ -491,6 +491,55 @@ async def test_create_service_imports_and_survives_an_import_failure(client, mon
         failing.respond(200, json={"object": {"sha": SHA}})
         router.get(f"{API}/repos/acme/shop/contents/api").respond(404)
         moved = await client.patch(f"/services/{sid}", json={"root_path": "api"}, headers=h)
-        assert moved.status_code == 200 and moved.json()["data"]["import_status"] == "imported"
+        assert moved.status_code == 200 and moved.json()["data"]["import_status"] == "no_manifest"
         renamed = await client.patch(f"/services/{sid}", json={"name": "shop-api"}, headers=h)
         assert renamed.json()["data"]["import_status"] is None  # nothing moved: no re-import
+
+
+LATEST_PACKAGES = (
+    "SELECT count(*) FROM resolves_to WHERE service_id = 1 AND deploy_seq = "
+    "(SELECT max(deploy_seq) FROM deployment WHERE service_id = 1 AND environment = 'production')"
+)
+
+
+async def test_deleting_the_last_manifest_empties_the_service_once(client, auth, reseed):
+    before = await deployments(1)
+    assert await scalar(LATEST_PACKAGES) > 0
+    gone = {"commits": [{"added": [], "modified": [], "removed": ["requirements.txt"]}]}
+    for sha in (SHA, "c" * 40):  # the second push finds nothing left to clear
+        with mock_upstreams() as router:
+            installed(REPO, router=router)
+            head(router, sha)
+            listing(router, "", ["README.md"])
+            r = await post(client, push(sha=sha, **gone), event="push", headers_extra=hdr())
+        assert r.json()["data"] == {"services": 1, "imported": 1}
+    assert await scalar(LATEST_PACKAGES) == 0 and await deployments(1) == before + 1
+    services = (await client.get("/services", headers=auth)).json()["data"]
+    assert next(s["vuln_count"] for s in services if s["service_id"] == 1) == 0
+    assert (await client.get("/services/1/graph", headers=auth)).json()["data"]["nodes"] == []
+
+
+async def test_an_unreadable_manifest_keeps_the_last_import(client, reseed):
+    before = await deployments(1)
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["package.json"])
+        raw(router, "package.json", "{not json")
+        await post(client, push(("package.json",)), event="push")
+    assert await deployments(1) == before and await scalar(LATEST_PACKAGES) > 0
+
+
+@pytest.mark.parametrize("names", [["requirements.txt"], ["README.md"]])
+async def test_a_commit_overtaken_during_its_import_is_not_written(client, reseed, names):
+    before = await deployments(1)
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        shas = [httpx.Response(200, json={"object": {"sha": s}}) for s in (SHA, "d" * 40)]
+        router.get(f"{API}/repos/{REPO}/git/ref/heads/main").mock(side_effect=shas)
+        listing(router, "", names)
+        raw(router, "requirements.txt")
+        r = await post(client, push(), event="push")
+    assert r.status_code == 200 and r.json()["data"] == {"services": 1, "imported": 0}
+    assert await deployments(1) == before
+    assert await scalar("SELECT count(*) FROM service_import") == 0  # a later push back may import

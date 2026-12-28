@@ -5,7 +5,9 @@ installation_repositories deliveries). Services are matched by GitHub's numeric 
 normalised URL only while a service has none) and, when a service records its installation, only
 that installation's events count. Each import claims (service, commit sha) in service_import, so
 redeliveries and overlapping triggers ingest a commit once; a push whose commit is no longer the
-default branch head is dropped, so an older delivery can never overwrite a newer import. Files come
+default branch head is dropped (checked again right before writing, because fetching advisories takes
+seconds), so an older delivery can never overwrite a newer import. A commit without any supported
+manifest empties the service. Files come
 from the repo at that sha through a contents:read token and go through the normal ingest path.
 """
 
@@ -19,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import SessionLocal
-from app.routers.ingest import ingest_many
+from app.routers.ingest import ingest_many, record_empty
 from app.schemas.ingest import IngestRequest
 from app.services import alerts, github, http
 from app.services.manifest_parser import parse_manifest
@@ -31,6 +33,10 @@ PERMISSIONS = {"contents": "read"}
 COMMIT_CAP = 2048  # GitHub lists at most this many commits in a push payload
 STALE_CLAIM_MINUTES = 10
 DEV_MARKERS = ("dev", "test")  # requirements-dev.txt & co. are not production dependencies
+
+
+class _StaleError(Exception):
+    """The branch moved on while this commit was being imported."""
 
 
 def _ecosystem(name: str) -> str | None:
@@ -141,9 +147,15 @@ async def _import_at(
     svc: dict[str, Any],
     repo: str,
     token: str,
+    branch: str,
     sha: str,
 ) -> dict[str, Any]:
     sid = svc["service_id"]
+
+    async def still_head() -> None:
+        if await _head(client, repo, token, branch) != sha:
+            raise _StaleError(sha)
+
     async with session.begin():  # atomic claim; a claim older than STALE_CLAIM_MINUTES is retaken
         claimed = await rows(
             session,
@@ -160,7 +172,8 @@ async def _import_at(
     ingested = 0
     try:
         bodies = []
-        for name, ecosystem, content in await _files(client, repo, token, svc["root_path"], sha):
+        files = await _files(client, repo, token, svc["root_path"], sha)
+        for name, ecosystem, content in files:
             try:
                 parse_manifest(ecosystem, content, name)
                 bodies.append(
@@ -172,12 +185,15 @@ async def _import_at(
                 log.warning("import_manifest_skipped", service=sid, file=name, sha=sha)
         if bodies:  # every readable manifest becomes ONE deployment (a lockfile beats its manifest)
             try:
-                await ingest_many(session, bodies)
+                await ingest_many(session, bodies, still_head)
                 ingested = len(bodies)
             except HTTPException as e:
                 if e.status_code != 422:
                     raise  # Mongo/DB trouble: let the delivery be retried
                 log.warning("import_manifests_empty", service=sid, sha=sha)
+        elif not files:  # not when a manifest is there but unreadable: then the last import stays
+            await still_head()
+            await record_empty(session, sid)
         async with session.begin():
             await session.execute(
                 text(
@@ -185,7 +201,7 @@ async def _import_at(
                 ),
                 {"s": sid, "h": sha},
             )
-    except Exception:
+    except Exception as e:
         async with session.begin():  # release the claim so the retry starts at once
             await session.execute(
                 text(
@@ -194,6 +210,9 @@ async def _import_at(
                 ),
                 {"s": sid, "h": sha},
             )
+        if isinstance(e, _StaleError):  # the newer commit has its own push delivery
+            log.info("import_skipped_stale_push", repo=repo, sha=sha)
+            return {"status": "stale", "sha": sha, "manifests": 0, "team_id": svc["team_id"]}
         raise
     return {"status": "imported", "sha": sha, "manifests": ingested, "team_id": svc["team_id"]}
 
@@ -217,16 +236,17 @@ async def _import_default(
             headers={**github.HEADERS, "Authorization": f"Bearer {token}"},
         )
         info.raise_for_status()
-        head = await _head(client, repo, token, info.json()["default_branch"])
-        return await _import_at(session, client, svc, repo, token, head)
+        branch = info.json()["default_branch"]
+        head = await _head(client, repo, token, branch)
+        return await _import_at(session, client, svc, repo, token, branch, head)
 
 
 async def import_default_branch(session: AsyncSession, service_id: int) -> dict[str, Any]:
     """Import the service's manifests from the head of its repo's default branch.
 
     `session` must have no open transaction (the service row must already be committed).
-    Returns {"status": "imported" | "unchanged" | "not_installed" | "no_repo", ...}; "not_installed"
-    means the GitHub App cannot read the repo: tell the user to install it. 404 for unknown ids.
+    Returns {"status": "imported" | "unchanged" | "stale" | "not_installed" | "no_repo", ...};
+    "imported" carries `manifests`, 0 when the repo has none we can read; "not_installed" means the GitHub App cannot read the repo: tell the user to install it. 404 for unknown ids.
     """
     async with session.begin():
         found = await rows(
@@ -268,7 +288,15 @@ async def _push(session: AsyncSession, payload: dict[str, Any]) -> list[dict[str
                 results.append({"status": "stale", "team_id": svc["team_id"]})
                 continue
             results.append(
-                await _import_at(session, client, svc, repo["full_name"], token, payload["after"])
+                await _import_at(
+                    session,
+                    client,
+                    svc,
+                    repo["full_name"],
+                    token,
+                    repo["default_branch"],
+                    payload["after"],
+                )
             )
     return results
 

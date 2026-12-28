@@ -163,6 +163,7 @@ class PlanStep(BaseModel):
     services_affected: list[str]
     new_coverage: int
     cumulative_coverage_pct: float
+    total_findings: int  # everything open in the team, fixable or not; the same on every step
     plan_id: int | None  # most recent saved plan of the team that holds this upgrade
     action_seq: int | None
     action_status: ActionStatus | None

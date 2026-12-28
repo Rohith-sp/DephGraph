@@ -132,7 +132,7 @@ async def test_reopening_a_deleted_issue_creates_a_new_one():
     _, create = issue_api(number=7)
     await alerts.run([1])
     await run_sql("UPDATE alert_issue SET state = 'closed'")
-    respx.post(f"{ISSUES}/7/comments").respond(404, json={})
+    respx.patch(f"{ISSUES}/7").respond(404, json={})
     create.respond(201, json={"number": 8})
     await alerts.run([1])
     assert await scalar("SELECT issue_number FROM alert_issue WHERE vuln_id = :v", v=vid) == 8
@@ -256,3 +256,35 @@ async def test_patch_alerts_needs_team_admin(client, auth):
     assert (
         await client.patch("/teams/999/alerts", json={"enabled": True}, headers=auth)
     ).status_code == 404
+
+
+@respx.mock
+async def test_a_failed_state_change_is_retried_without_a_second_comment():
+    vid = await expose("retrydep")
+    issue_api(number=7)
+    await alerts.run([1])
+    await run_sql(
+        "DELETE FROM resolves_to WHERE package_id = (SELECT package_id FROM package WHERE name = 'retrydep')"
+    )
+    comment = respx.post(f"{ISSUES}/7/comments").respond(500)
+    patch = respx.patch(f"{ISSUES}/7").respond(500)
+    await alerts.run([1])
+    assert comment.call_count == 0
+    patch.respond(200, json={})
+    await alerts.run([1])
+    await alerts.run([1])  # the comment failed, the issue is closed: nothing left to do
+    assert comment.call_count == 1 and patch.call_count == 2
+    assert await scalar("SELECT state FROM alert_issue WHERE vuln_id = :v", v=vid) == "closed"
+
+
+@respx.mock
+async def test_a_moved_service_gets_a_new_issue_not_the_old_number():
+    vid = await expose("moveddep")
+    _, create = issue_api(number=7)
+    await alerts.run([1])
+    await run_sql("UPDATE alert_issue SET state = 'closed', repo = 'acme/old-home'")
+    reopen = respx.patch(f"{ISSUES}/7").respond(200, json={})
+    create.respond(201, json={"number": 8})
+    await alerts.run([1])
+    assert not reopen.called
+    assert await scalar("SELECT issue_number FROM alert_issue WHERE vuln_id = :v", v=vid) == 8

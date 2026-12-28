@@ -39,7 +39,14 @@ engine = (
 )
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 mongo_client: AsyncMongoClient = AsyncMongoClient(settings.mongo_uri, serverSelectionTimeoutMS=2000)
-redis_client: Redis = from_url(settings.redis_url, decode_responses=True)
+# Every caller falls back when Redis fails, so a Redis that stops answering must fail too, not hang.
+REDIS_TIMEOUT = 2
+redis_client: Redis = from_url(
+    settings.redis_url,
+    decode_responses=True,
+    socket_connect_timeout=REDIS_TIMEOUT,
+    socket_timeout=REDIS_TIMEOUT,
+)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:

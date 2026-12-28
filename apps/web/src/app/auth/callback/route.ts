@@ -17,5 +17,8 @@ export async function GET(req: Request) {
       return NextResponse.redirect(`${origin}${afterAuth(searchParams.get("next"))}`);
     }
   }
-  return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent("Sign-in link is invalid or expired")}`);
+  // An expired email link is "access_denied" too; only GitHub's text says that the user declined.
+  const declined = searchParams.get("error") === "access_denied" && /denied/i.test(searchParams.get("error_description") ?? "");
+  const why = declined ? "GitHub sign-in was cancelled" : "Sign-in link is invalid or expired";
+  return NextResponse.redirect(`${origin}/login?error=${encodeURIComponent(why)}`);
 }

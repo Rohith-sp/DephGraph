@@ -9,6 +9,7 @@ import asyncio
 import hashlib
 import time
 from collections import deque
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, TypeVar, cast
@@ -330,14 +331,19 @@ def _groups(docs: list[dict[str, Any]]) -> tuple[list[list[ParsedPackage]], list
     return per_doc, [g for g in groups if g.parsed]
 
 
-async def _project_many(session: AsyncSession, docs: list[dict[str, Any]]) -> dict[str, Any]:
+async def _project_many(
+    session: AsyncSession,
+    docs: list[dict[str, Any]],
+    before_write: Callable[[], Awaitable[None]] | None = None,
+) -> dict[str, Any]:
     """One-way projection of stored raw manifests (Mongo) of ONE service into Postgres, as a single
     production (or staging/preview) deployment; the only write path.
 
     parse the documents -> fetch OSV + deps.dev (no transaction open) -> store raw advisories in
     Mongo -> ONE Postgres transaction (advisory lock, service check, packages, metadata,
     advisories, deployment + resolves_to, scan_run). Every document ends up `projected` (with
-    deploy_seq) on commit or `failed` (with the error) on any exception.
+    deploy_seq) on commit or `failed` (with the error) on any exception. `before_write` runs after
+    the slow fetches, right before the transaction; raising there abandons the projection.
     """
     started = time.perf_counter()
     service_id = docs[0]["service_id"]
@@ -356,6 +362,8 @@ async def _project_many(session: AsyncSession, docs: list[dict[str, Any]]) -> di
             await osv_fetcher.store_raw(advisories, required=True)
         except PyMongoError as e:
             raise _mongo_down(e) from e
+        if before_write:
+            await before_write()
         async with session.begin():
             await lock_service(session, service_id)
             svc = await require_service(
@@ -393,9 +401,33 @@ async def _project_many(session: AsyncSession, docs: list[dict[str, Any]]) -> di
     }
 
 
-async def ingest_many(session: AsyncSession, bodies: list[IngestRequest]) -> dict[str, Any]:
+async def ingest_many(
+    session: AsyncSession,
+    bodies: list[IngestRequest],
+    before_write: Callable[[], Awaitable[None]] | None = None,
+) -> dict[str, Any]:
     """Store each raw manifest in Mongo, then project them all as ONE deployment of the service."""
-    return await _project_many(session, [await _store_manifest(b) for b in bodies])
+    return await _project_many(session, [await _store_manifest(b) for b in bodies], before_write)
+
+
+async def record_empty(session: AsyncSession, service_id: int) -> None:
+    """The service has no manifest any more: an empty production deployment replaces the latest one,
+    so its packages and vulnerabilities stop counting. Nothing to do when it already has none."""
+    async with session.begin():
+        await lock_service(session, service_id)
+        svc = await require_service(session, service_id, None)
+        added = await rows(
+            session,
+            "INSERT INTO deployment (service_id, deploy_seq, environment, locked) "
+            "SELECT :s, (SELECT max(deploy_seq) + 1 FROM deployment WHERE service_id = :s), "
+            "'production', TRUE "
+            "WHERE EXISTS (SELECT 1 FROM resolves_to WHERE service_id = :s AND deploy_seq = "
+            "(SELECT max(deploy_seq) FROM deployment "
+            "WHERE service_id = :s AND environment = 'production')) RETURNING deploy_seq",
+            s=service_id,
+        )
+    if added:
+        await cache.bump([svc["team_id"]])
 
 
 async def ingest(session: AsyncSession, body: IngestRequest) -> dict[str, Any]:

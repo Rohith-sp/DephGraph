@@ -261,7 +261,10 @@ async def _import(session: DbSession, service_id: int) -> str | None:
     if not github.configured():
         return None
     try:
-        return str((await github_import.import_default_branch(session, service_id))["status"])
+        done = await github_import.import_default_branch(session, service_id)
+        if done["status"] == "imported" and not done["manifests"]:
+            return "no_manifest"
+        return str(done["status"])
     except Exception:  # noqa: BLE001 -- see docstring
         log.exception("initial_import_failed", service=service_id)
         return "failed"

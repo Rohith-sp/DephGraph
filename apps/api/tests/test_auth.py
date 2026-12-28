@@ -125,6 +125,18 @@ async def test_jwks_outage_is_a_401(client):
 
 
 @respx.mock
+async def test_a_failed_jwks_fetch_is_retried_and_does_not_start_the_full_cooldown(monkeypatch):
+    pem, pub = _keypair("k1")
+    route = respx.get(JWKS_URL).mock(return_value=httpx.Response(500))
+    with pytest.raises(jwt.InvalidTokenError):
+        await auth.decode_token(_token(pem, "k1"))
+    assert route.call_count == 2
+    monkeypatch.setattr(auth, "_jwks_fetched", auth._jwks_fetched - auth.JWKS_RETRY)  # 2 s later
+    route.mock(return_value=httpx.Response(200, json={"keys": [pub]}))
+    assert (await auth.decode_token(_token(pem, "k1")))["aud"] == "authenticated"
+
+
+@respx.mock
 async def test_es256_token_accepted_by_api(client):
     pem, pub = _keypair("k1")
     respx.get(JWKS_URL).mock(return_value=httpx.Response(200, json={"keys": [pub]}))

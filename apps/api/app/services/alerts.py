@@ -42,7 +42,8 @@ _SKIPPED = "EXISTS (SELECT 1 FROM alert_skip k WHERE k.repo = {repo} AND k.until
 TO_OPEN = f"""
     WITH {LATEST}
     SELECT s.service_id, s.name AS service_name, s.repo_url, s.github_installation_id AS installation_id,
-           v.vuln_id, v.osv_id, v.severity, ai.issue_number, min(p.name) AS package,
+           v.vuln_id, v.osv_id, v.severity, ai.issue_number, ai.repo AS issue_repo,
+           min(p.name) AS package,
            array_agg(DISTINCT p.name || '@' || a.version_string || CASE WHEN r.is_direct
              THEN ' (direct)' ELSE ' (transitive, depth ' || r.depth || ')' END) AS affected,
            array_agg(DISTINCT p.name || ' >= ' || a.fixed_in)
@@ -64,7 +65,7 @@ TO_OPEN = f"""
         WHERE w.vuln_id = v.vuln_id AND w.service_id = s.service_id
           AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))
     GROUP BY s.service_id, s.name, s.repo_url, s.github_installation_id, v.vuln_id, v.osv_id,
-             v.severity, ai.issue_number
+             v.severity, ai.issue_number, ai.repo
     ORDER BY array_position({_SEVERITIES}, v.severity) DESC, s.service_id, v.vuln_id
     LIMIT :n"""
 # Closing ignores alerts_enabled (switching alerts off must not strand open issues) and also covers
@@ -248,6 +249,21 @@ def _ambiguous(e: httpx.HTTPError) -> bool:
     return r is None or r.status_code >= 500
 
 
+async def _comment(
+    client: httpx.AsyncClient, repo: str, token: str, number: int, body: str
+) -> None:
+    """Explains a state change that is already recorded. Best-effort: retrying it with the change
+    would post it twice."""
+    try:
+        await _call(
+            client, "POST", f"/repos/{repo}/issues/{number}/comments", token, json={"body": body}
+        )
+    except httpx.HTTPError as e:
+        log.warning("alert_comment_failed", repo=repo, issue=number, error=str(e))
+        if _rate_limited(e):
+            raise  # stops the run
+
+
 async def _set_row(alert_id: int, **fields: Any) -> None:
     sets = ", ".join(f"{k} = :{k}" for k in fields)
     async with SessionLocal() as s, s.begin():
@@ -289,6 +305,8 @@ async def _open(
     client: httpx.AsyncClient, repo: str, token: str, row: dict[str, Any], labelled: set[str]
 ) -> None:
     prior = row["issue_number"]
+    if (row["issue_repo"] or "").lower() != repo.lower():  # the service moved: not our number here
+        prior = None
     async with SessionLocal() as s, s.begin():
         claimed = await rows(
             s,
@@ -310,13 +328,6 @@ async def _open(
         if prior is not None:  # closed earlier, exposed again: reopen the same issue
             try:
                 await _call(
-                    client,
-                    "POST",
-                    f"/repos/{repo}/issues/{prior}/comments",
-                    token,
-                    json={"body": "DephGraph: this vulnerability reaches production again."},
-                )
-                await _call(
                     client, "PATCH", f"/repos/{repo}/issues/{prior}", token, json={"state": "open"}
                 )
                 number = prior
@@ -336,24 +347,18 @@ async def _open(
         # else: possibly created; the placeholder stays so no second issue is opened (it expires)
         raise
     await _set_row(alert_id, issue_number=number, state="open")
+    if number == prior:
+        await _comment(
+            client, repo, token, number, "DephGraph: this vulnerability reaches production again."
+        )
 
 
 async def _close(
     client: httpx.AsyncClient, repo: str, token: str, row: dict[str, Any], _: set[str]
 ) -> None:
     number = row["issue_number"]
+    there = True
     try:
-        await _call(
-            client,
-            "POST",
-            f"/repos/{repo}/issues/{number}/comments",
-            token,
-            json={
-                "body": f"DephGraph: {_name(row['osv_id'])} no longer reaches the production "
-                f"deployment of `{_name(row['service_name'] or 'a deleted service')}` "
-                "(upgraded, removed, waived or the service was deleted). Closing."
-            },
-        )
         await _call(
             client,
             "PATCH",
@@ -364,8 +369,19 @@ async def _close(
     except httpx.HTTPStatusError as e:
         if e.response.status_code not in (404, 410):  # issue deleted by hand: nothing to close
             raise
+        there = False
     async with SessionLocal() as s, s.begin():
         await s.execute(
             text("UPDATE alert_issue SET state = 'closed', closed_at = now() WHERE alert_id = :i"),
             {"i": row["alert_id"]},
+        )
+    if there:
+        await _comment(
+            client,
+            repo,
+            token,
+            number,
+            f"DephGraph: {_name(row['osv_id'])} no longer reaches the production "
+            f"deployment of `{_name(row['service_name'] or 'a deleted service')}` "
+            "(upgraded, removed, waived or the service was deleted).",
         )

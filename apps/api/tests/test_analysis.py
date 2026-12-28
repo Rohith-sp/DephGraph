@@ -148,7 +148,8 @@ async def test_vuln_list_by_service_and_package(client, auth):
         return (await client.get("/vulnerabilities", params=params, headers=auth)).json()["data"]
 
     one = await get(service=1)
-    assert one["total"] == 4 and all(1 in [s["service_id"] for s in i["services"]] for i in one["items"])
+    # the seed waives vulnerability 4 for service 1
+    assert one["total"] == 3 and all(1 in [s["service_id"] for s in i["services"]] for i in one["items"])
     werkzeug = await get(q="werkzeug")
     assert werkzeug["total"] >= 1
     assert all("werkzeug" in [h["name"] for h in i["hits"]] for i in werkzeug["items"])
@@ -243,8 +244,10 @@ async def test_plan_get(client, auth):
     assert set(steps[0]) == {
         "step", "package", "package_id", "ecosystem", "from_version", "to_version",
         "vulns_fixed", "services_affected", "new_coverage", "cumulative_coverage_pct",
-        "plan_id", "action_seq", "action_status",
+        "plan_id", "action_seq", "action_status", "total_findings",
     }  # fmt: skip
+    share = steps[0]["new_coverage"] * 100 / steps[0]["total_findings"]
+    assert round(share, 2) == pcts[0]
 
 
 async def test_plan_404_422_401(client, auth):

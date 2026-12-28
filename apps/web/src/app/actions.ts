@@ -19,17 +19,15 @@ const ROLES = ["member", "admin"];
 
 export async function savePlan(teamId: number): Promise<Result<RemediationPlan>> {
   if (!Number.isInteger(teamId)) return bad;
-  return run(() => api<RemediationPlan>("/remediation/plan", { method: "POST", body: { team_id: teamId } }));
+  return mutate<RemediationPlan>("/remediation/plan", "POST", { team_id: teamId });
 }
 
 export async function setActionStatus(planId: number, seq: number, status: ActionStatus): Promise<Result<PlanAction>> {
   if (!Number.isInteger(planId) || !Number.isInteger(seq) || !STATUSES.includes(status)) return bad;
-  return run(() =>
-    api<PlanAction>(`/remediation/plan/${planId}/actions/${seq}`, { method: "PATCH", body: { status } }),
-  );
+  return mutate<PlanAction>(`/remediation/plan/${planId}/actions/${seq}`, "PATCH", { status });
 }
 
-// Onboarding mutations. The API validates everything; these only refuse malformed ids so a path
+// The API validates everything; these only refuse malformed ids so a path
 // can never be assembled from user text. Each refreshes the pages that list the data.
 async function mutate<T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown): Promise<Result<T>> {
   const r = await run(() => api<T>(path, { method, body }));

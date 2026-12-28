@@ -1314,6 +1314,8 @@ export interface components {
             step: number;
             /** To Version */
             to_version: string;
+            /** Total Findings */
+            total_findings: number;
             /** Vulns Fixed */
             vulns_fixed: string[];
         };
