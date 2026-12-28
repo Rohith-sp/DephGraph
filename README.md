@@ -6,7 +6,7 @@ abandonment, and which few upgrades fix the most services.
 
 [![CI](https://github.com/Rohith-sp/DephGraph/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Rohith-sp/DephGraph/actions/workflows/ci.yml)
 ![Python 3.12](https://img.shields.io/badge/python-3.12-blue)
-![Next.js 15](https://img.shields.io/badge/Next.js-15-black)
+![Next.js 16](https://img.shields.io/badge/Next.js-16-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-system%20of%20record-336791)
 
 | | |
@@ -61,7 +61,7 @@ dependency-free file that reports loaded packages to `POST /runtime/samples` wit
 ```mermaid
 flowchart LR
     GH[GitHub App<br/>push, pull_request] -->|HMAC-signed webhook| WEB
-    U[Browser] --> WEB[Next.js 15 dashboard<br/>Vercel]
+    U[Browser] --> WEB[Next.js 16 dashboard<br/>Vercel]
     WEB -->|JWT| API[FastAPI API<br/>Vercel]
     COL[Runtime collectors<br/>Python, Node] -->|service token| API
     API --> PG[(PostgreSQL<br/>Supabase, system of record)]
@@ -85,7 +85,7 @@ flowchart LR
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, shadcn/ui |
+| Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS, shadcn/ui |
 | Backend | FastAPI, SQLAlchemy 2 (async), Pydantic v2, structlog |
 | Data | PostgreSQL (Supabase), MongoDB Atlas M0, Upstash Redis |
 | Auth | Supabase Auth (GitHub sign-in and email) |
@@ -180,7 +180,7 @@ cd apps/web && npx playwright test     # e2e, against a built and running web ap
 DephGraph/
 ├── apps/
 │   ├── api/                 FastAPI backend: routers, services, jobs, migrations, tests
-│   └── web/                 Next.js 15 dashboard
+│   └── web/                 Next.js 16 dashboard
 ├── collectors/              Runtime collectors (Python, Node)
 ├── scripts/                 Migrations runner, seeding, dev tokens, demo, test runner, MySQL helpers
 ├── supabase/                Local Supabase configuration

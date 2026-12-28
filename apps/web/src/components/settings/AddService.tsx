@@ -1,9 +1,9 @@
 import { GitHubButton } from "@/components/layout/GitHubButton";
+import { ChooseRepos } from "@/components/settings/ChooseRepos";
 import { AddServiceForm } from "@/components/settings/Forms";
 import { RepoPicker } from "@/components/settings/RepoPicker";
-import { buttonVariants } from "@/components/ui/button";
 import { authDisabled } from "@/lib/api";
-import { INSTALL_URL, listRepos } from "@/lib/github-user";
+import { listRepos } from "@/lib/github-user";
 import { createClient } from "@/lib/supabase/server";
 import type { MeTeam, Service } from "@/lib/types";
 
@@ -25,11 +25,7 @@ export async function AddService({ teams, services }: { teams: MeTeam[]; service
     <section aria-labelledby="add-h" className="space-y-5 rounded-2xl bg-raised p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="add-h">Add a service</h2>
-        {list.status === "ok" && (
-          <a href={INSTALL_URL} className={buttonVariants({ variant: "outline" })}>
-            Choose repositories on GitHub
-          </a>
-        )}
+        {list.status === "ok" && <ChooseRepos href={list.manageUrl} />}
       </div>
       {connect && (
         <div className="space-y-3">
@@ -53,7 +49,7 @@ export async function AddService({ teams, services }: { teams: MeTeam[]; service
             )}
           </>
         ) : (
-          <p className="text-fg2">No repositories are shared with DephGraph yet. Choose some on GitHub, then come back here.</p>
+          <p className="text-fg2">No repositories are shared with DephGraph yet. Choose some on GitHub and they show up here.</p>
         ))}
       <details open={list.status !== "ok"}>
         <summary className="w-fit cursor-pointer font-medium">Paste a link instead</summary>

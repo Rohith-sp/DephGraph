@@ -49,13 +49,12 @@ export function Plan({ teamId, steps, total }: { teamId: number; steps: Remediat
     });
 
   const share = (n: number) => `${(n / total) * 100}%`;
-  let fixed = 0;
   return (
     <>
       <ol aria-label="Upgrades" className="mb-6 mt-[26px]">
-        {rows.map(({ step, saved }) => {
-          const before = fixed;
-          fixed += step.new_coverage;
+        {rows.map(({ step, saved }, i) => {
+          const before = rows.slice(0, i).reduce((n, r) => n + r.step.new_coverage, 0);
+          const fixed = before + step.new_coverage;
           const isDone = saved?.status === "DONE";
           return (
             <li

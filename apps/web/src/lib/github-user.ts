@@ -10,7 +10,7 @@ const API = "https://api.github.com";
 const MAX_INSTALLATIONS = 10;
 const MAX_PAGES = 5; // 100 repositories each
 
-export const INSTALL_URL = `https://github.com/apps/${process.env.GITHUB_APP_SLUG ?? "dephgraph-rohith"}/installations/new`;
+const INSTALL_URL = `https://github.com/apps/${process.env.GITHUB_APP_SLUG ?? "dephgraph-rohith"}/installations/new`;
 
 export interface Repo {
   id: number;
@@ -21,7 +21,7 @@ export interface Repo {
 export type RepoList =
   | { status: "disconnected" }
   | { status: "error" }
-  | { status: "ok"; truncated: boolean; repos: Repo[] };
+  | { status: "ok"; truncated: boolean; repos: Repo[]; manageUrl: string };
 
 export async function saveGitHubToken(userId: string, token: string) {
   (await cookies()).set(COOKIE, `${userId}:${token}`, {
@@ -75,7 +75,7 @@ export async function listRepos(): Promise<RepoList> {
   const token = await gitHubToken();
   if (!token) return { status: "disconnected" };
   try {
-    const all = await pages<{ id: number; suspended_at: string | null }>(token, "/user/installations", "installations", 1);
+    const all = await pages<{ id: number; html_url: string; suspended_at: string | null }>(token, "/user/installations", "installations", 1);
     const active = all.items.filter((i) => !i.suspended_at);
     const lists = await Promise.all(
       active
@@ -97,6 +97,8 @@ export async function listRepos(): Promise<RepoList> {
       status: "ok",
       truncated: all.truncated || active.length > MAX_INSTALLATIONS || lists.some((l) => l.truncated),
       repos,
+      // Straight to the repository choice when the App is on one account; GitHub asks which one otherwise.
+      manageUrl: all.items.length === 1 ? all.items[0].html_url : INSTALL_URL,
     };
   } catch (e) {
     return { status: e instanceof Unauthorized ? "disconnected" : "error" };
