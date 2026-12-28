@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Button, type ButtonProps } from "@/components/ui/button";
-import type { AfterAuth } from "@/lib/after-auth";
 import { createClient } from "@/lib/supabase/client";
 
 const Mark = () => (
@@ -12,7 +11,7 @@ const Mark = () => (
 );
 
 interface Props extends ButtonProps {
-  next: AfterAuth;
+  next: string;
   /** Attach GitHub to the account already signed in, instead of signing in as the GitHub user. */
   link?: boolean;
 }

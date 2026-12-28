@@ -21,7 +21,7 @@ export interface Repo {
 export type RepoList =
   | { status: "disconnected" }
   | { status: "error" }
-  | { status: "ok"; installed: boolean; truncated: boolean; repos: Repo[] };
+  | { status: "ok"; truncated: boolean; repos: Repo[] };
 
 export async function saveGitHubToken(userId: string, token: string) {
   (await cookies()).set(COOKIE, `${userId}:${token}`, {
@@ -95,7 +95,6 @@ export async function listRepos(): Promise<RepoList> {
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
     return {
       status: "ok",
-      installed: active.length > 0,
       truncated: all.truncated || active.length > MAX_INSTALLATIONS || lists.some((l) => l.truncated),
       repos,
     };

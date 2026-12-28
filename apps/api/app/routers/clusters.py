@@ -67,5 +67,5 @@ async def redundancy(request: Request, session: DbSession, member: CurrentMember
 
 
 @router.post("/recompute", status_code=202)
-async def recompute() -> dict[str, object]:
+async def recompute(_: CurrentMember) -> dict[str, object]:
     return ok({"status": await cluster_trigger.trigger()})

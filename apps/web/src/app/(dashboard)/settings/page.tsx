@@ -35,7 +35,7 @@ async function TeamCard({ team, signIn }: { team: MeTeam; signIn: string }) {
               <TR key={m.user_id}>
                 <TD className="text-xs">{m.email ?? <span className="font-mono">{m.user_id}</span>}</TD>
                 <TD>
-                  {admin ? <MemberControls teamId={team.team_id} userId={m.user_id} role={m.role} /> : m.role}
+                  {admin ? <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} /> : m.role}
                 </TD>
               </TR>
             ))}
@@ -99,10 +99,14 @@ export default async function SettingsPage() {
         </CardHeader>
         <CardContent>
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[8rem_1fr]">
-            <dt className="text-fg2">API URL</dt>
-            <dd className="break-all font-mono text-xs">
-              {process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured"}
-            </dd>
+            {me.org_admin && (
+              <>
+                <dt className="text-fg2">API URL</dt>
+                <dd className="break-all font-mono text-xs">
+                  {process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured"}
+                </dd>
+              </>
+            )}
             <dt className="text-fg2">Auth</dt>
             <dd>{authDisabled() ? "Disabled (dev mode, shared dev token)" : "Supabase"}</dd>
           </dl>

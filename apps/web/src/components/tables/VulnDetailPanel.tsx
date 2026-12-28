@@ -1,5 +1,4 @@
 import { X } from "lucide-react";
-import Link from "next/link";
 import { SeverityBadge } from "@/components/tables/VulnTable";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -12,9 +11,9 @@ export function VulnDetailPanel({ vuln, closeHref }: { vuln: VulnDetail; closeHr
         <h2 id="vuln-h" className="text-xl leading-snug">
           {vuln.title ?? vuln.osv_id}
         </h2>
-        <Link href={closeHref} scroll={false} aria-label="Close details" className={buttonVariants({ variant: "ghost", size: "icon" })}>
+        <a href={closeHref} aria-label="Close details" className={buttonVariants({ variant: "ghost", size: "icon" })}>
           <X aria-hidden strokeWidth={1.5} className="h-[18px] w-[18px]" />
-        </Link>
+        </a>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2.5">
         <SeverityBadge severity={vuln.severity} />

@@ -1,13 +1,12 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ECOSYSTEMS, SEVERITIES } from "@/lib/severity";
 
 
 export function VulnFilters() {
-  const router = useRouter();
   const path = usePathname();
   const params = useSearchParams();
 
@@ -16,14 +15,15 @@ export function VulnFilters() {
     if (value) next.set(key, value);
     else next.delete(key);
     next.set("page", "1");
-    router.replace(`${path}?${next}`);
+    next.delete("vuln"); // the open details may not be in the new list
+    window.location.assign(`${path}?${next}`); // not the router: see vulnHref
   };
 
   return (
     <form role="search" className="flex flex-wrap items-end gap-3" onSubmit={(e) => e.preventDefault()}>
       <label className="flex flex-col gap-1.5 text-fg2">
         Severity
-        <Select value={params.get("severity") ?? ""} onChange={(e) => set("severity", e.target.value)}>
+        <Select defaultValue={params.get("severity") ?? ""} onChange={(e) => set("severity", e.target.value)}>
           <option value="">All</option>
           {SEVERITIES.map((s) => (
             <option key={s} value={s}>
@@ -34,7 +34,7 @@ export function VulnFilters() {
       </label>
       <label className="flex flex-col gap-1.5 text-fg2">
         Ecosystem
-        <Select value={params.get("ecosystem") ?? ""} onChange={(e) => set("ecosystem", e.target.value)}>
+        <Select defaultValue={params.get("ecosystem") ?? ""} onChange={(e) => set("ecosystem", e.target.value)}>
           <option value="">All</option>
           {ECOSYSTEMS.map((s) => (
             <option key={s} value={s}>

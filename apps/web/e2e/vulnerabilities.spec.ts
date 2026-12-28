@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clickUntilUrl, hydrated } from "./helpers";
+import { clickToUrl, hydrated } from "./helpers";
 
 const rows = (page: import("@playwright/test").Page) => page.getByRole("table").getByRole("row").filter({ has: page.getByRole("cell") });
 
@@ -26,7 +26,7 @@ test("sorting by CVSS flips the order", async ({ page }) => {
   const cvss = page.getByRole("columnheader", { name: "CVSS" });
   await expect(cvss).toHaveAttribute("aria-sort", "descending");
   await expect(rows(page).first()).toContainText("10.0");
-  await clickUntilUrl(page, cvss.getByRole("link"), /order=asc/);
+  await clickToUrl(page, cvss.getByRole("link"), /order=asc/);
   await expect(cvss).toHaveAttribute("aria-sort", "ascending");
   await expect(rows(page).first()).toContainText("3.1"); // 2.4 (cargo) affects no production deployment: not listed
 });

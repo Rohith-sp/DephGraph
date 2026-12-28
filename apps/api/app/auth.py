@@ -110,16 +110,9 @@ _has_auth_users: bool | None = (
 )
 
 
-async def verified_email(claims: dict[str, Any], session: AsyncSession) -> str | None:
-    """Lower-cased email of the caller, only when it is confirmed.
-
-    user_metadata is writable by the user, so it is never trusted. On Supabase the email and its
-    confirmation come from auth.users (Dashboard -> Auth -> "Confirm email" must be ON, or anyone can
-    claim any address); without that table (compose, CI) the signed token's own email claim is used.
-    In production the claim fallback does not exist: no auth.users = 503.
-    """
+async def on_supabase(session: AsyncSession) -> bool:
+    """Whether Supabase's auth schema is there. False only outside production (compose, CI)."""
     global _has_auth_users
-    uid = user_id_of(claims)
     if _has_auth_users is None:
         async with session.begin():
             _has_auth_users = (
@@ -128,7 +121,33 @@ async def verified_email(claims: dict[str, Any], session: AsyncSession) -> str |
     if not _has_auth_users and settings.production:
         log.error("auth_users_missing", detail="production needs Supabase auth.users; refusing")
         raise HTTPException(503, "Authentication backend unavailable")
-    if not _has_auth_users:
+    return bool(_has_auth_users)
+
+
+async def github_user_id(user_id: uuid.UUID, session: AsyncSession) -> int | None:
+    """GitHub account id linked to the user, from auth.identities (which users cannot edit)."""
+    async with session.begin():
+        found = await session.execute(
+            text(
+                "SELECT provider_id FROM auth.identities "
+                "WHERE user_id = :u AND provider = 'github' LIMIT 1"
+            ),
+            {"u": user_id},
+        )
+        linked = found.scalar_one_or_none()
+    return int(linked) if linked else None
+
+
+async def verified_email(claims: dict[str, Any], session: AsyncSession) -> str | None:
+    """Lower-cased email of the caller, only when it is confirmed.
+
+    user_metadata is writable by the user, so it is never trusted. On Supabase the email and its
+    confirmation come from auth.users (Dashboard -> Auth -> "Confirm email" must be ON, or anyone can
+    claim any address); without that table (compose, CI) the signed token's own email claim is used.
+    In production the claim fallback does not exist: no auth.users = 503.
+    """
+    uid = user_id_of(claims)
+    if not await on_supabase(session):
         email = claims.get("email")
         return email.lower() if isinstance(email, str) else None
     hit = _emails.get(uid)

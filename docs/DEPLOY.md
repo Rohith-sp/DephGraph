@@ -208,6 +208,8 @@ DephGraph is invite-only. Nobody sees data until an admin puts them in a team.
     can use "Connect GitHub".
   - Vercel (web): set `GITHUB_APP_SLUG` if the App is not `dephgraph-rohith`. In the App's settings, set
     the Setup URL to `<web URL>/services` so people return there after choosing repositories.
+  Adding a private repository, by picker or by link, needs the caller's own linked GitHub account to have
+  access to it; the API reads the link from `auth.identities`, so its database role must be able to.
   The GitHub token stays in an httpOnly cookie for at most eight hours; after that the page asks the
   user to reconnect.
 

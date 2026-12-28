@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import CurrentMember, get_current_user
+from app.auth import CurrentMember, Member, get_current_user, github_user_id, on_supabase
 from app.database import DbSession
 from app.schemas.analysis import GraphOut, PrunableOut, ServiceOut
 from app.schemas.common import BigId, Envelope, ok
@@ -21,13 +21,12 @@ from app.schemas.teams import (
     TokenOut,
 )
 from app.services import cache, github, github_import, tokens
-from app.services.blast_radius import EDGES_SQL, NODES_SQL, closure_truncated
+from app.services.blast_radius import EDGES_SQL, NODES_SQL
 from app.services.cache import cached_json
 from app.services.queries import (
     LATEST,
     PRUNABLE_SQL,
     json_rows,
-    latest_seq,
     require_service,
     rows,
     team_params,
@@ -82,25 +81,32 @@ async def service_graph(
 ) -> Response:
     async def build() -> str:
         svc = await require_service(session, service_id, member)
-        seq = await latest_seq(session, service_id)
-        params = {"s": service_id, "q": seq}
+        latest = await rows(
+            session,
+            "SELECT deploy_seq, closure_truncated FROM deployment WHERE service_id = :id "
+            "AND environment = 'production' ORDER BY deploy_seq DESC LIMIT 1",
+            id=service_id,
+        )
+        params = {"s": service_id, "q": latest[0]["deploy_seq"] if latest else None}
         nodes = edges = "[]"
         truncated = False
-        if seq is not None:
-            truncated = await closure_truncated(session, service_id, seq)
-            nodes = await json_rows(
-                session,
-                f"SELECT package_id || '@' || version AS id, n.* FROM ({NODES_SQL}) n",
-                **params,
-            )
-            edges = await json_rows(
-                session,
+        if latest:
+            truncated = bool(latest[0]["closure_truncated"])
+            nodes_sql = f"SELECT package_id || '@' || version AS id, n.* FROM ({NODES_SQL}) n"
+            edges_sql = (
                 "SELECT dep_package_id || '@' || dep_version_string || '->' || ref_package_id "
                 "|| '@' || ref_version_string AS id, "
                 "dep_package_id || '@' || dep_version_string AS source, "
-                f"ref_package_id || '@' || ref_version_string AS target FROM ({EDGES_SQL}) e",
-                **params,
+                f"ref_package_id || '@' || ref_version_string AS target FROM ({EDGES_SQL}) e"
             )
+            found = await session.execute(  # one statement, so one round trip
+                text(
+                    f"SELECT (SELECT coalesce(json_agg(x), '[]'::json)::text FROM ({nodes_sql}) x), "
+                    f"(SELECT coalesce(json_agg(x), '[]'::json)::text FROM ({edges_sql}) x)"
+                ),
+                params,
+            )
+            nodes, edges = found.one()
         service = {"service_id": svc["service_id"], "name": svc["name"]}
         return (
             f'{{"service":{json.dumps(service)},"nodes":{nodes},"edges":{edges},'
@@ -131,21 +137,34 @@ SERVICE_COLUMNS = "service_id, team_id, name, repo_url, root_path"
 DUPLICATE = "This repository and directory is already registered, or the name is taken"
 
 
-async def _verify_repo(repo_url: str) -> tuple[int | None, int | None]:
+async def _verify_repo(
+    repo_url: str, session: DbSession, member: Member
+) -> tuple[int | None, int | None]:
     """(installation id, repository id) of the GitHub App's access to the repository.
 
     Registering a repository means receiving its PR data, so only repositories the App is installed
-    on (i.e. ones an owner granted access to) may be registered. Without a configured App (dev, CI)
-    there is nothing to check and both ids stay NULL.
+    on (i.e. ones an owner granted access to) may be registered. The App being there says the owner uses DephGraph, not that this caller may see
+    the code, so a private repository also needs the caller's own GitHub account to have access.
+    Without a configured App (dev, CI) there is nothing to check and both ids stay NULL.
     """
     if not github.configured():
         return None, None
     full_name = repo_url.removeprefix("https://github.com/")
     async with httpx.AsyncClient(timeout=15) as client:
         access = await github.repo_access(client, full_name)
-    if access is None:
-        raise HTTPException(422, f"Install the DephGraph GitHub App on {full_name} first")
-    return access
+        if access is None:
+            raise HTTPException(422, f"Install the DephGraph GitHub App on {full_name} first")
+        installation, repo, token = access
+        # Anything not explicitly public is private. No Supabase (compose, CI) = no GitHub accounts.
+        if repo.get("private") is not False and await on_supabase(session):
+            account = await github_user_id(member.user_id, session)
+            if account is None:
+                raise HTTPException(
+                    403, f"Connect GitHub first: {full_name} is private and we must check your access"
+                )
+            if not await github.user_can_read(client, full_name, token, account):
+                raise HTTPException(403, f"Your GitHub account has no access to {full_name}")
+    return installation, int(repo["id"])
 
 
 @router.post("", response_model=Envelope[ServiceBrief], status_code=201)
@@ -155,7 +174,7 @@ async def create_service(
     """Register a repository (or a monorepo subdirectory of it) as a service; team admins only."""
     async with session.begin():
         await require_admin(session, member, body.team_id)
-    installation_id, repo_id = await _verify_repo(body.repo_url)
+    installation_id, repo_id = await _verify_repo(body.repo_url, session, member)
     repo = body.repo_url.rsplit("/", 1)[1]
     name = body.name or (f"{repo}/{body.root_path}" if body.root_path else repo)
     try:
@@ -210,7 +229,7 @@ async def update_service(
         await _admin_service(session, service_id, member)
     if "repo_url" in changes:  # a new repository is verified like a new registration
         changes["github_installation_id"], changes["github_repo_id"] = await _verify_repo(
-            changes["repo_url"]
+            changes["repo_url"], session, member
         )
     assignments = ", ".join(
         f"{col} = :{col}" for col in changes

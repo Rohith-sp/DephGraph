@@ -30,8 +30,7 @@ def _vkey(v: str) -> tuple[int, Version | str]:
 
 async def build_plan(session: AsyncSession, team_id: int, member: Member) -> list[dict[str, Any]]:
     """Greedy set cover over fixable open vulns; one step = upgrade one package."""
-    found = await rows(session, "SELECT 1 AS ok FROM team WHERE team_id = :t", t=team_id)
-    if not found or team_id not in member.team_ids:  # another team's id looks like a missing one
+    if team_id not in member.team_ids:  # another team's id looks like a missing one
         raise HTTPException(404, "Team not found")
     open_rows = await open_vuln_rows(session, team_id)
     by_pkg: dict[int, list[dict[str, Any]]] = {}

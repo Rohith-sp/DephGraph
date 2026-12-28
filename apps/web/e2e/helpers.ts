@@ -8,11 +8,8 @@ export async function hydrated(target: Locator): Promise<Locator> {
   return target;
 }
 
-// Soft navigations from a Link are occasionally dropped while Next's router is still settling after a
-// load or reload. Click again until the URL changes; every caller's link is safe to click twice.
-export async function clickUntilUrl(page: Page, target: Locator, url: RegExp) {
-  await expect(async () => {
-    await target.click({ timeout: 2000 });
-    await expect(page).toHaveURL(url, { timeout: 2000 });
-  }).toPass();
+// One click must be enough: retrying here once hid a bug where users' clicks did nothing.
+export async function clickToUrl(page: Page, target: Locator, url: RegExp) {
+  await (await hydrated(target)).click();
+  await expect(page).toHaveURL(url);
 }

@@ -97,18 +97,34 @@ export function InviteForm({ teamId }: { teamId: number }) {
 export function RemoveInvite({ teamId, email }: { teamId: number; email: string }) {
   const { pending, act } = useAction();
   return (
-    <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => removeInvite(teamId, email), "Invite removed")}>
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={`Cancel the invite for ${email}`}
+      disabled={pending}
+      onClick={() => act(() => removeInvite(teamId, email), "Invite removed")}
+    >
       Cancel
     </Button>
   );
 }
 
-export function MemberControls({ teamId, userId, role }: { teamId: number; userId: string; role: string }) {
+export function MemberControls({
+  teamId,
+  userId,
+  role,
+  label,
+}: {
+  teamId: number;
+  userId: string;
+  role: string;
+  label: string;
+}) {
   const { pending, act } = useAction();
   return (
     <div className="flex gap-2">
       <Select
-        aria-label="Role"
+        aria-label={`Role of ${label}`}
         value={role}
         disabled={pending}
         onChange={(e) => act(() => setMemberRole(teamId, userId, e.target.value), "Role updated")}
@@ -116,7 +132,13 @@ export function MemberControls({ teamId, userId, role }: { teamId: number; userI
         <option value="member">member</option>
         <option value="admin">admin</option>
       </Select>
-      <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => removeMember(teamId, userId), "Member removed")}>
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-label={`Remove ${label}`}
+        disabled={pending}
+        onClick={() => act(() => removeMember(teamId, userId), "Member removed")}
+      >
         Remove
       </Button>
     </div>
@@ -221,10 +243,16 @@ export function TokenForm({ serviceId }: { serviceId: number }) {
   );
 }
 
-export function RevokeToken({ serviceId, tokenId }: { serviceId: number; tokenId: number }) {
+export function RevokeToken({ serviceId, tokenId, name }: { serviceId: number; tokenId: number; name: string }) {
   const { pending, act } = useAction();
   return (
-    <Button variant="ghost" size="sm" disabled={pending} onClick={() => act(() => revokeToken(serviceId, tokenId), "Token revoked")}>
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-label={`Revoke ${name}`}
+      disabled={pending}
+      onClick={() => act(() => revokeToken(serviceId, tokenId), "Token revoked")}
+    >
       Revoke
     </Button>
   );

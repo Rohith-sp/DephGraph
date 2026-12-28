@@ -15,6 +15,8 @@ export class ApiError extends Error {
 
 export { authDisabled };
 
+const READ_TIMEOUT = 30_000; // a stuck API shows the error page instead of loading forever
+
 // shortcut: server-only. Browser code never calls FastAPI directly (the dev token is server-only
 // and the Supabase token would need a second client path); mutations go through server actions.
 const baseUrl = apiBaseUrl;
@@ -40,6 +42,8 @@ export async function api<T>(
     res = await fetch(`${baseUrl()}${path}`, {
       method: init.method ?? "GET",
       cache: "no-store",
+      // Writes may import a whole repository; the platform limit bounds those.
+      signal: (init.method ?? "GET") === "GET" ? AbortSignal.timeout(READ_TIMEOUT) : undefined,
       headers: {
         ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
         ...(init.body ? { "Content-Type": "application/json" } : {}),

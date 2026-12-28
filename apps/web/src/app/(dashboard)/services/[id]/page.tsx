@@ -9,16 +9,16 @@ import type { PrunablePackage, ServiceGraph, ServiceToken } from "@/lib/types";
 export default async function ServiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const [graph, prunable] = await Promise.all([
+  const [graph, prunable, tokens] = await Promise.all([
     api<ServiceGraph>(`/services/${id}/graph`),
     api<PrunablePackage[]>(`/services/${id}/prunable`),
+    // Only team admins may list tokens (403 for everyone else): no section for them.
+    api<ServiceToken[]>(`/services/${id}/tokens`).catch((e) => {
+      if (e instanceof ApiError && e.status === 403) return null;
+      throw e;
+    }),
   ]).catch((e) => {
     if (e instanceof ApiError && e.status === 404) notFound();
-    throw e;
-  });
-  // Only team admins may list tokens (403 for everyone else): no section for them.
-  const tokens = await api<ServiceToken[]>(`/services/${id}/tokens`).catch((e) => {
-    if (e instanceof ApiError && e.status === 403) return null;
     throw e;
   });
   return (
@@ -30,7 +30,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           vulnerabilities are not shown.
         </p>
       )}
-      <DependencyGraph graph={graph} />
+      <DependencyGraph key={graph.service.service_id} graph={graph} />
       <section aria-labelledby="prunable-h" className="space-y-3">
         <h2 id="prunable-h">
           Prunable packages
@@ -61,7 +61,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
                     <TD>{t.name}</TD>
                     <TD className="text-fg2">{t.last_used_at ? t.last_used_at.slice(0, 16).replace("T", " ") : "never"}</TD>
                     <TD className="text-fg2">{t.revoked_at ? "revoked" : "active"}</TD>
-                    <TD>{!t.revoked_at && <RevokeToken serviceId={graph.service.service_id} tokenId={t.token_id} />}</TD>
+                    <TD>{!t.revoked_at && <RevokeToken serviceId={graph.service.service_id} tokenId={t.token_id} name={t.name} />}</TD>
                   </TR>
                 ))}
               </TBody>

@@ -1,4 +1,3 @@
-// Where /auth/callback may send a user. Anything else falls back to the overview (no open redirect).
-const ALLOWED = ["/overview", "/services", "/reset-password"] as const;
-export type AfterAuth = (typeof ALLOWED)[number];
-export const afterAuth = (next: string | null): AfterAuth => ALLOWED.find((p) => p === next) ?? "/overview";
+// Pages sign-in may return to. Anything else falls back to the overview (no open redirect).
+const ALLOWED = /^\/(overview|services(\/\d+)?|vulnerabilities|remediation|clusters|settings|reset-password)$/;
+export const afterAuth = (next: string | null | undefined): string => (next && ALLOWED.test(next) ? next : "/overview");

@@ -41,6 +41,7 @@ EDGES_SQL = """
         SELECT e.dep_package_id, e.dep_version_string, e.ref_package_id, e.ref_version_string
         FROM deployment_edge e
         WHERE e.service_id = :s AND e.deploy_seq = :q
+        ORDER BY 1, 2, 3, 4
         """
 
 

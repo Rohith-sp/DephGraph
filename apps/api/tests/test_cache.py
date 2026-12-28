@@ -359,6 +359,14 @@ async def test_pool_recovers_after_connections_are_killed(client, auth):
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
             "WHERE datname = current_database() AND pid <> pg_backend_pid()"
         )
+        # Backends exit a moment after the signal: wait, or a later request meets the dying one.
+        for _ in range(100):
+            if not await admin.fetchval(
+                "SELECT count(*) FROM pg_stat_activity "
+                "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+            ):
+                break
+            await asyncio.sleep(0.05)
     finally:
         await admin.close()
     await get_redis().flushdb()  # force a DB read

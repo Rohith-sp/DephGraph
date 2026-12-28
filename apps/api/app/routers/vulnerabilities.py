@@ -1,3 +1,4 @@
+import json
 from typing import Annotated, Any, Literal
 
 import structlog
@@ -18,6 +19,7 @@ log = structlog.get_logger()
 router = APIRouter(dependencies=[Depends(get_current_user)], tags=["vulnerabilities"])
 
 SORT_COLUMNS = {"cvss_score": "v.cvss_score", "published_at": "v.published_at"}  # whitelist
+LIKE_ESCAPES = str.maketrans({c: f"\\{c}" for c in "\\%_"})  # search text is literal
 # `mine`: (vuln, package, service) hits in the caller's latest production deployments. A vulnerability
 # is visible only if it has a hit, and its counts are within the caller's teams.
 MINE = f"""{LATEST},
@@ -72,7 +74,7 @@ async def list_vulnerabilities(
             {
                 "severity": severity,
                 "ecosystem": ecosystem,
-                "q": f"%{q.replace('%', r'\%').replace('_', r'\_')}%" if q else None,
+                "q": f"%{q.translate(LIKE_ESCAPES)}%" if q else None,
                 "limit": page.page_size,
                 "offset": page.offset,
                 **team_params(member),
@@ -92,21 +94,20 @@ async def get_vulnerability(
 ) -> dict[str, Any]:
     found = await rows(
         session,
-        f"WITH {MINE} {SELECT} WHERE v.vuln_id = :id AND EXISTS "
-        "(SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id)",
+        f"WITH {MINE}, base AS ({SELECT} WHERE v.vuln_id = :id AND EXISTS "
+        "(SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id)) "
+        "SELECT base.*, (SELECT coalesce(json_agg(json_build_object('package_id', p.package_id, "
+        "'name', p.name, 'ecosystem', p.ecosystem, 'version', a.version_string, "
+        "'fixed_in', a.fixed_in) ORDER BY p.name, a.version_string), '[]'::json)::text "
+        "FROM affects a JOIN package p ON p.package_id = a.package_id "
+        "WHERE a.vuln_id = base.vuln_id) AS affected FROM base",
         id=vuln_id,
         **team_params(member),
     )
     if not found:
         raise HTTPException(404, "Vulnerability not found")
     vuln = found[0]
-    affected = await rows(
-        session,
-        "SELECT p.package_id, p.name, p.ecosystem, a.version_string AS version, a.fixed_in "
-        "FROM affects a JOIN package p ON p.package_id = a.package_id "
-        "WHERE a.vuln_id = :id ORDER BY p.name, a.version_string",
-        id=vuln_id,
-    )
+    vuln["affected"] = json.loads(vuln["affected"])
     raw: dict[str, Any] = {}
     try:
         doc = await osv_advisories().find_one({"osv_id": vuln["osv_id"]})
@@ -114,7 +115,7 @@ async def get_vulnerability(
     except PyMongoError as e:
         log.warning("osv_raw_read_failed", error=str(e))
     return ok(
-        {**vuln, "summary": raw.get("summary"), "details": raw.get("details"), "affected": affected}
+        {**vuln, "summary": raw.get("summary"), "details": raw.get("details")}
     )
 
 

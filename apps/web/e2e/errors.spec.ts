@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { clickUntilUrl, hydrated } from "./helpers";
+import { clickToUrl, hydrated } from "./helpers";
 import { AUTH_DISABLED } from "./credentials";
 
 test("an unknown service id is a 404 page, not a crash", async ({ page }) => {
   await page.goto("/services/999999");
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
-  await clickUntilUrl(page, page.getByRole("link", { name: "Back to services" }), /\/services$/);
+  await clickToUrl(page, page.getByRole("link", { name: "Back to services" }), /\/services$/);
 });
 
 test("a non-numeric service id is a 404 page", async ({ page }) => {

@@ -13,7 +13,7 @@ const TITLE = { login: "Sign in", register: "Create account", forgot: "Reset you
 const SUBMIT = { login: "Sign in", register: "Sign up", forgot: "Email me a reset link", reset: "Save password" };
 const link = "font-medium text-fg underline underline-offset-4 hover:text-accent";
 
-export function AuthForm({ mode, initialError }: { mode: Mode; initialError?: string }) {
+export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mode; initialError?: string; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState(initialError ?? "");
   const [info, setInfo] = useState("");
@@ -33,7 +33,7 @@ export function AuthForm({ mode, initialError }: { mode: Mode; initialError?: st
     const auth = createClient().auth;
     const redirectTo = `${window.location.origin}/auth/callback`;
     const submit = async () => {
-      if (magic) return auth.signInWithOtp({ email, options: { emailRedirectTo: redirectTo } });
+      if (magic) return auth.signInWithOtp({ email, options: { emailRedirectTo: `${redirectTo}?next=${next}` } });
       if (mode === "login") return auth.signInWithPassword({ email, password });
       if (mode === "register") return auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } });
       if (mode === "forgot") return auth.resetPasswordForEmail(email, { redirectTo: `${redirectTo}?next=/reset-password` });
@@ -47,7 +47,7 @@ export function AuthForm({ mode, initialError }: { mode: Mode; initialError?: st
     if (magic || (mode === "register" && !(data && "session" in data && data.session))) {
       return setInfo("Check your email to continue.");
     }
-    router.replace("/overview");
+    router.replace(next);
     router.refresh();
   }
 
@@ -56,7 +56,7 @@ export function AuthForm({ mode, initialError }: { mode: Mode; initialError?: st
       <h1>{TITLE[mode]}</h1>
       {entry && (
         <>
-          <GitHubButton next="/overview" size="lg" className="w-full">
+          <GitHubButton next={next} size="lg" className="w-full">
             Continue with GitHub
           </GitHubButton>
           <div className="flex items-center gap-3 text-xs text-fg2 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">

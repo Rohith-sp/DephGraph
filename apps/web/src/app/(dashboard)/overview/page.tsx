@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { SeverityBars } from "@/components/charts/SeverityBars";
 import { MetricCard } from "@/components/layout/MetricCard";
 import { buttonVariants } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api, getMe } from "@/lib/api";
 import { planTotal } from "@/lib/plan";
 import type { RemediationStep, Service, StatsOverview } from "@/lib/types";
@@ -22,11 +24,48 @@ async function bestStep() {
     .sort((a, b) => b!.step.new_coverage - a!.step.new_coverage)[0];
 }
 
+async function FirstUpgrade() {
+  const best = await bestStep();
+  if (!best) return null;
+  return (
+    <section aria-labelledby="first-h" className="grid gap-6 rounded-2xl bg-accent p-6 text-on-accent sm:p-8 md:grid-cols-[1fr_auto] md:items-end">
+      <div>
+        <h2 id="first-h" className="text-[28px] leading-tight tracking-[-0.035em] sm:text-[34px]">
+          Upgrade {best.step.package} first
+        </h2>
+        <p className="mt-2 text-base">
+          Go from {best.step.from_version} to {best.step.to_version}. No other single upgrade fixes more for{" "}
+          {best.team.name}.
+        </p>
+        <Link
+          href={`/remediation?team_id=${best.team.team_id}`}
+          className={cn(buttonVariants(), "mt-5 bg-card text-fg hover:bg-raised")}
+        >
+          See the full plan
+        </Link>
+      </div>
+      <div className="md:w-60">
+        <p>
+          <span className="text-[56px] font-semibold leading-none tracking-[-0.05em] tabular-nums">
+            {best.step.new_coverage}
+          </span>{" "}
+          of {best.total} findings
+        </p>
+        <div aria-hidden className="mt-3 h-2.5 rounded-full bg-white/25">
+          <div
+            className="h-2.5 rounded-full bg-white"
+            style={{ width: `${(best.step.new_coverage / best.total) * 100}%` }}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default async function OverviewPage() {
-  const [s, services, best] = await Promise.all([
+  const [s, services] = await Promise.all([
     api<StatsOverview>("/stats/overview"),
     api<Service[]>("/services"),
-    bestStep(),
   ]);
   const exposed = services
     .filter((v) => v.vuln_count > 0)
@@ -36,39 +75,9 @@ export default async function OverviewPage() {
   return (
     <>
       <h1>Overview</h1>
-      {best && (
-        <section aria-labelledby="first-h" className="grid gap-6 rounded-2xl bg-accent p-6 text-on-accent sm:p-8 md:grid-cols-[1fr_auto] md:items-end">
-          <div>
-            <h2 id="first-h" className="text-[28px] leading-tight tracking-[-0.035em] sm:text-[34px]">
-              Upgrade {best.step.package} first
-            </h2>
-            <p className="mt-2 text-base">
-              Go from {best.step.from_version} to {best.step.to_version}. No other single upgrade fixes more for{" "}
-              {best.team.name}.
-            </p>
-            <Link
-              href={`/remediation?team_id=${best.team.team_id}`}
-              className={cn(buttonVariants(), "mt-5 bg-card text-fg hover:bg-raised")}
-            >
-              See the full plan
-            </Link>
-          </div>
-          <div className="md:w-60">
-            <p>
-              <span className="text-[56px] font-semibold leading-none tracking-[-0.05em] tabular-nums">
-                {best.step.new_coverage}
-              </span>{" "}
-              of {best.total} findings
-            </p>
-            <div aria-hidden className="mt-3 h-2.5 rounded-full bg-white/25">
-              <div
-                className="h-2.5 rounded-full bg-white"
-                style={{ width: `${(best.step.new_coverage / best.total) * 100}%` }}
-              />
-            </div>
-          </div>
-        </section>
-      )}
+      <Suspense fallback={<Skeleton className="h-52 w-full rounded-2xl" />}>
+        <FirstUpgrade />
+      </Suspense>
       <dl className="grid grid-cols-2 gap-6 lg:grid-cols-4">
         <MetricCard title="Services" value={s.services} />
         <MetricCard title="Packages" value={s.packages} />

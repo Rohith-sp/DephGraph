@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clickUntilUrl } from "./helpers";
+import { clickToUrl } from "./helpers";
 import { apiData, TOKEN } from "./api";
 
 test("home loads under 3s", async ({ page }) => {
@@ -44,6 +44,6 @@ test.describe("overview figures match the API", () => {
 
 test("services list links to a service", async ({ page }) => {
   await page.goto("/services");
-  await clickUntilUrl(page, page.getByRole("main").getByRole("link", { name: "api-gateway" }), /\/services\/1$/);
+  await clickToUrl(page, page.getByRole("main").getByRole("link", { name: "api-gateway" }), /\/services\/1$/);
   await expect(page.getByRole("heading", { level: 1, name: "api-gateway" })).toBeVisible();
 });

@@ -3,6 +3,7 @@
 import base64
 import re
 import time
+from typing import Any
 
 import httpx
 import jwt
@@ -41,8 +42,10 @@ def app_jwt() -> str:
     return jwt.encode(claims, pem, algorithm="RS256")
 
 
-async def repo_access(client: httpx.AsyncClient, full_name: str) -> tuple[int, int] | None:
-    """(installation id, repository id) when the App is installed on `full_name`, else None.
+async def repo_access(
+    client: httpx.AsyncClient, full_name: str
+) -> tuple[int, dict[str, Any], str] | None:
+    """(installation id, repository, metadata token) when the App is installed on `full_name`.
 
     Raises httpx.HTTPError when GitHub is unreachable or the installation token cannot be minted.
     """
@@ -64,7 +67,29 @@ async def repo_access(client: httpx.AsyncClient, full_name: str) -> tuple[int, i
         headers={**HEADERS, "Authorization": f"Bearer {token}"},
     )
     repo.raise_for_status()
-    return installation, int(repo.json()["id"])
+    return installation, repo.json(), token
+
+
+async def user_can_read(
+    client: httpx.AsyncClient, full_name: str, token: str, github_user_id: int
+) -> bool:
+    """Whether GitHub gives that user any role on the repository (`token`: metadata read)."""
+    headers = {**HEADERS, "Authorization": f"Bearer {token}"}
+    # Looked up by id: a login can be renamed and then taken by someone else.
+    user = await http.request(client, "GET", f"{API}/user/{github_user_id}", headers=headers)
+    if user.status_code == 404:
+        return False
+    user.raise_for_status()
+    role = await http.request(
+        client,
+        "GET",
+        f"{API}/repos/{full_name}/collaborators/{user.json()['login']}/permission",
+        headers=headers,
+    )
+    if role.status_code == 404:
+        return False
+    role.raise_for_status()
+    return role.json().get("permission") in ("read", "write", "admin")
 
 
 def ecosystem_of(filename: str) -> str | None:

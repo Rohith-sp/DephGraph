@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { clickUntilUrl } from "./helpers";
+import { clickToUrl } from "./helpers";
 import fs from "node:fs";
 import path from "node:path";
 import { apiData, apiPost, TOKEN } from "./api";
@@ -52,10 +52,10 @@ test("pagination moves between pages and the page lives in the URL", async ({ pa
   test.skip(totalAfter <= 50, "needs more than one page of advisories");
   await page.goto("/vulnerabilities");
   await expect(page.getByText(/Page 1 of/)).toBeVisible();
-  await clickUntilUrl(page, page.getByRole("link", { name: "Next" }), /page=2/);
+  await clickToUrl(page, page.getByRole("link", { name: "Next" }), /page=2/);
   await expect(page.getByText(/Page 2 of/)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/Page 2 of/)).toBeVisible();
-  await clickUntilUrl(page, page.getByRole("link", { name: "Previous" }), /page=1/);
+  await clickToUrl(page, page.getByRole("link", { name: "Previous" }), /page=1/);
   await expect(page.getByText(/Page 1 of/)).toBeVisible();
 });

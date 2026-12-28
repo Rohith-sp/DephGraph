@@ -520,6 +520,12 @@ async def test_invite_email_ascii_only(client, email):
     ).status_code == 422
 
 
+async def test_uninvited_user_cannot_start_clustering(client, monkeypatch):
+    monkeypatch.setattr(settings, "org_admin_emails", "boss@example.org")
+    r = await client.post("/clusters/recompute", headers=hdr(uuid.uuid4()))
+    assert r.status_code == 403
+
+
 # ---- repository ownership ----------------------------------------------------------------------
 async def test_repo_must_have_the_app_installed(client, monkeypatch):
     monkeypatch.setattr(settings, "github_app_id", "1")
@@ -575,6 +581,46 @@ async def test_repo_must_have_the_app_installed(client, monkeypatch):
             f"/services/{sid}", json={"repo_url": "https://github.com/acme/shop2"}, headers=h
         )
         assert down.status_code == 502
+
+
+async def test_private_repo_needs_the_callers_own_github_access(client, auth_users, monkeypatch):
+    monkeypatch.setattr(settings, "github_app_id", "1")
+    monkeypatch.setattr(settings, "github_private_key_base64", "x")
+    monkeypatch.setattr(github, "app_jwt", lambda: "app-jwt")
+    await sql("CREATE TABLE auth.identities (user_id uuid, provider text, provider_id text)")
+    try:
+        user = uuid.uuid4()
+        h = hdr(user)
+        body = {"team_id": await new_team(client, h), "repo_url": "https://github.com/acme/secret"}
+        api = "https://api.github.com"
+        with respx.mock(assert_all_called=False) as gh:
+            gh.get(f"{api}/repos/acme/secret/installation").respond(200, json={"id": 77})
+            gh.post(f"{api}/app/installations/77/access_tokens").respond(201, json={"token": "t"})
+            repo = gh.get(f"{api}/repos/acme/secret").respond(200, json={"id": 5, "private": True})
+            gh.get(f"{api}/user/42").respond(200, json={"login": "mallory"})
+            role = gh.get(f"{api}/repos/acme/secret/collaborators/mallory/permission")
+
+            unlinked = await client.post("/services", json=body, headers=h)
+            assert unlinked.status_code == 403 and "Connect GitHub" in unlinked.json()["error"]
+
+            await sql("INSERT INTO auth.identities VALUES (:u, 'github', '42')", u=user)
+            role.respond(200, json={"permission": "none"})
+            outsider = await client.post("/services", json=body, headers=h)
+            assert outsider.status_code == 403 and "no access" in outsider.json()["error"]
+            assert await sql("SELECT 1 FROM service WHERE repo_url LIKE '%secret'") == []
+
+            # moving an existing service onto it is checked the same way
+            repo.respond(200, json={"id": 5, "private": False})
+            public = await client.post("/services", json=body, headers=h)
+            assert public.status_code == 201, public.text
+            repo.respond(200, json={"id": 5, "private": True})
+            sid = public.json()["data"]["service_id"]
+            patch = {"repo_url": body["repo_url"]}
+            assert (await client.patch(f"/services/{sid}", json=patch, headers=h)).status_code == 403
+            role.respond(200, json={"permission": "read"})
+            assert (await client.patch(f"/services/{sid}", json=patch, headers=h)).status_code == 200
+    finally:
+        await sql("DROP TABLE auth.identities")
 
 
 async def test_repo_unique_across_teams_without_app(client):

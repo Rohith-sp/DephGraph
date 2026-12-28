@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { afterAuth } from "@/lib/after-auth";
 import { authDisabled } from "@/lib/runtime";
 
 const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/auth/callback"];
@@ -16,7 +17,10 @@ export async function middleware(req: NextRequest) {
   const toLogin = (error?: string) => {
     const dest = req.nextUrl.clone();
     dest.pathname = "/login";
-    dest.search = error ? `?error=${encodeURIComponent(error)}` : "";
+    const back = afterAuth(pathname);
+    dest.search = "";
+    if (error) dest.searchParams.set("error", error);
+    if (back !== "/overview" && back !== "/reset-password") dest.searchParams.set("next", back);
     return NextResponse.redirect(dest);
   };
 
