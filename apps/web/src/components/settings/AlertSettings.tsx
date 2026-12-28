@@ -24,17 +24,18 @@ export function AlertSettings({ teamId, initial }: { teamId: number; initial: Se
   const locked = pending || !settings.can_edit;
   return (
     <div className="space-y-3">
-      <label className="flex items-center gap-2">
+      <label className="flex items-start gap-2.5">
         <input
           type="checkbox"
+          className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
           checked={settings.enabled}
           disabled={locked}
           onChange={(e) => save({ enabled: e.target.checked })}
         />
-        Open a GitHub issue when a vulnerability reaches production
+        Open an issue when a new vulnerability reaches a service
       </label>
-      <label className="flex items-center gap-2 text-fg2">
-        Minimum severity
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
+        Lowest severity
         <Select
           value={settings.min_severity}
           disabled={locked || !settings.enabled}
@@ -42,7 +43,7 @@ export function AlertSettings({ teamId, initial }: { teamId: number; initial: Se
         >
           {LEVELS.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {s[0] + s.slice(1).toLowerCase()}
             </option>
           ))}
         </Select>

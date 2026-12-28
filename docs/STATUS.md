@@ -91,7 +91,7 @@ product-only attributes such as `team.slug`, `package.description`, `package_ver
 | 1. Schema + seed | PostgreSQL migrations `001`–`017` (31 tables), checked by `scripts/verify_schema.py`; local seed data for development only |
 | 2. Ingestion | Manifest and lockfile parsing; OSV.dev and deps.dev sync; raw documents in MongoDB first, then one PostgreSQL transaction |
 | 3. Analysis | Blast radius, greedy set-cover remediation, prune via runtime evidence |
-| 4. Dashboard | Overview, service graph (React Flow), vulnerabilities, remediation plan, clusters, settings |
+| 4. Dashboard | Overview, service dependency tree, vulnerabilities, remediation plan, clusters, settings |
 | 5. Clustering | sentence-transformers → UMAP → HDBSCAN batch job in GitHub Actions |
 | 6. PR gate | 3 stages, GitHub Check Runs |
 | 7. Production | Hardening and deployment (section 3) |

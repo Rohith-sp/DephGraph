@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect } from "react";
+import { Mascot } from "@/components/mascot/Mascot";
 import { Button } from "@/components/ui/button";
 import { report } from "@/lib/sentry";
 
@@ -19,9 +20,10 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
       reset();
     });
   return (
-    <div role="alert" className="max-w-xl space-y-4 rounded-xl border border-crit/40 bg-card p-5">
-      <h1 className="text-xl">Could not load this page</h1>
-      <p className="text-fg2">The API did not return what this page needs. Check that it is running, then try again.</p>
+    <div role="alert" className="max-w-xl space-y-4">
+      <Mascot mood="worried" size={104} />
+      <h1>Could not load this page</h1>
+      <p className="text-fg2">The server did not answer. It may still be starting, so try again in a few seconds.</p>
       {error.digest && <p className="text-xs text-fg3">Ref {error.digest}</p>}
       <Button onClick={retry}>Try again</Button>
     </div>

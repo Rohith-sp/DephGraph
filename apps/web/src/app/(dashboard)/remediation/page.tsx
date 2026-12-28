@@ -1,11 +1,9 @@
-import { CoverageCurve } from "@/components/charts/CoverageCurve";
-import { RemediationTable } from "@/components/tables/RemediationTable";
-import { SavePlan } from "@/components/tables/SavePlan";
-import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
+import { Mascot } from "@/components/mascot/Mascot";
+import { Plan } from "@/components/tables/Plan";
+import { tab } from "@/components/ui/tabs";
 import { api, getMe } from "@/lib/api";
 import { planTotal } from "@/lib/plan";
-import type { RemediationPlan, RemediationStep } from "@/lib/types";
+import type { RemediationStep, StatsOverview } from "@/lib/types";
 
 export default async function RemediationPage({ searchParams }: { searchParams: Promise<{ team_id?: string }> }) {
   const { team_id } = await searchParams;
@@ -15,60 +13,56 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
   // falls back to the first team); without one the default comes from the list.
   const [{ teams }, askedSteps] = await Promise.all([
     getMe(),
-    Number.isInteger(asked) && asked > 0 ? plan(asked).catch(() => null) : null,
+    Number.isSafeInteger(asked) && asked > 0 ? plan(asked).catch(() => null) : null,
   ]);
   const teamId = teams.some((t) => t.team_id === asked) ? asked : teams[0]?.team_id;
   const steps = teamId === asked && askedSteps ? askedSteps : teamId ? await plan(teamId) : [];
-  // The API marks steps that belong to the team's latest saved plan; rebuild it so a reload keeps progress.
-  const savedSteps = steps.filter((s) => s.plan_id != null);
-  const saved: RemediationPlan | null =
-    teamId && savedSteps.length
-      ? {
-          plan_id: savedSteps[0].plan_id!,
-          team_id: teamId,
-          title: null,
-          status: "DRAFT",
-          coverage_pct: 0,
-          actions: savedSteps.map((s) => ({
-            action_seq: s.action_seq!,
-            description: `Upgrade ${s.package} ${s.from_version} -> ${s.to_version}`,
-            status: s.action_status!,
-          })),
-        }
-      : null;
   const total = planTotal(steps);
   const fixed = steps.reduce((n, s) => n + s.new_coverage, 0);
   return (
     <>
-      <h1>Remediation</h1>
-      <form method="get" className="flex items-end gap-3">
-        <label className="flex flex-col gap-1.5 text-fg2">
-          Team
-          <Select name="team_id" defaultValue={teamId}>
+      <div className="mb-[22px] flex flex-wrap items-center justify-between gap-4">
+        <h1>Remediation</h1>
+        {teams.length > 0 && (
+          <nav aria-label="Team" className="flex flex-wrap gap-1.5">
+            {/* Plain links: Next 15.5 sometimes fetches a same-page query change and never shows it. */}
             {teams.map((t) => (
-              <option key={t.team_id} value={t.team_id}>
+              <a key={t.team_id} href={`/remediation?team_id=${t.team_id}`} aria-current={t.team_id === teamId ? "true" : undefined} className={tab(t.team_id === teamId)}>
                 {t.name}
-              </option>
+              </a>
             ))}
-          </Select>
-        </label>
-        <Button type="submit" variant="outline">
-          Show plan
-        </Button>
-      </form>
+          </nav>
+        )}
+      </div>
       {!teamId || steps.length === 0 ? (
-        <p className="text-fg2">Nothing to remediate for this team.</p>
+        <Nothing />
       ) : (
         <>
-          <p className="max-w-[24em] text-[28px] font-semibold leading-tight tracking-[-0.03em] text-balance">
+          <p className="mb-2 text-[clamp(28px,3.4vw,42px)] font-semibold leading-[1.1] tracking-[-0.04em] text-balance">
             {steps.length} {steps.length === 1 ? "upgrade clears" : "upgrades clear"} {fixed === total ? "all " : `${fixed} of `}
             {total} findings
           </p>
-          <CoverageCurve steps={steps} />
-          <RemediationTable steps={steps} />
-          <SavePlan key={teamId} teamId={teamId} saved={saved} />
+          <p className="text-fg2">
+            Each step picks the package that clears the most findings still open.
+            {fixed < total && " The rest have no fixed version yet."}
+          </p>
+          <Plan key={teamId} teamId={teamId} steps={steps} total={total} />
         </>
       )}
     </>
+  );
+}
+
+async function Nothing() {
+  const stats = await api<StatsOverview>("/stats/overview").catch(() => null);
+  return (
+    <div className="flex items-center gap-5">
+      <Mascot size={96} />
+      <p className="max-w-[28em] text-fg2">
+        {stats?.packages === 0
+          ? "No packages yet. A plan appears once a service has been imported."
+          : "No upgrade to plan for this team: nothing is open, or what is open has no fixed version yet."}
+      </p>
+    </div>
   );
 }

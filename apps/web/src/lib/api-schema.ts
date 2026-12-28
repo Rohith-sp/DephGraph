@@ -4,6 +4,27 @@
  */
 
 export interface paths {
+    "/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch
+         * @description GET every path as the caller. Each one goes through the whole app, so authentication, rate
+         *     limits and caching are exactly those of a separate request.
+         */
+        post: operations["batch_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/blast-radius/{service_id}": {
         parameters: {
             query?: never;
@@ -467,6 +488,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{service_id}/risks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Service Risks */
+        get: operations["service_risks_services__service_id__risks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{service_id}/tokens": {
         parameters: {
             query?: never;
@@ -674,6 +712,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AbandonedPackage */
+        AbandonedPackage: {
+            /** Name */
+            name: string;
+            /** Score */
+            score: number;
+            /** Version */
+            version: string;
+        };
         /** ActionOut */
         ActionOut: {
             /** Action Seq */
@@ -725,6 +772,18 @@ export interface components {
             enabled?: boolean | null;
             /** Min Severity */
             min_severity?: ("LOW" | "MEDIUM" | "HIGH" | "CRITICAL") | null;
+        };
+        /** BatchIn */
+        BatchIn: {
+            /** Paths */
+            paths: string[];
+        };
+        /** BatchItem */
+        BatchItem: {
+            /** Body */
+            body: Record<string, never>;
+            /** Status */
+            status: number;
         };
         /** BlastRadiusOut */
         BlastRadiusOut: {
@@ -852,12 +911,6 @@ export interface components {
             /** Error */
             error?: string | null;
         };
-        /** Envelope[Page[VulnOut]] */
-        Envelope_Page_VulnOut__: {
-            data?: components["schemas"]["Page_VulnOut_"] | null;
-            /** Error */
-            error?: string | null;
-        };
         /** Envelope[PlanOut] */
         Envelope_PlanOut_: {
             data?: components["schemas"]["PlanOut"] | null;
@@ -867,6 +920,12 @@ export interface components {
         /** Envelope[PrGateRetryOut] */
         Envelope_PrGateRetryOut_: {
             data?: components["schemas"]["PrGateRetryOut"] | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** Envelope[RisksOut] */
+        Envelope_RisksOut_: {
+            data?: components["schemas"]["RisksOut"] | null;
             /** Error */
             error?: string | null;
         };
@@ -915,6 +974,19 @@ export interface components {
         /** Envelope[VulnDetail] */
         Envelope_VulnDetail_: {
             data?: components["schemas"]["VulnDetail"] | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** Envelope[VulnPage] */
+        Envelope_VulnPage_: {
+            data?: components["schemas"]["VulnPage"] | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** Envelope[list[BatchItem]] */
+        Envelope_list_BatchItem__: {
+            /** Data */
+            data?: components["schemas"]["BatchItem"][] | null;
             /** Error */
             error?: string | null;
         };
@@ -996,6 +1068,8 @@ export interface components {
             depth: number;
             /** Ecosystem */
             ecosystem: string;
+            /** Fixed In */
+            fixed_in: string | null;
             /** Id */
             id: string;
             /** Is Direct */
@@ -1006,6 +1080,8 @@ export interface components {
             name: string;
             /** Package Id */
             package_id: number;
+            /** Running */
+            running: boolean | null;
             /** Version */
             version: string;
             /** Vuln Count */
@@ -1026,10 +1102,14 @@ export interface components {
         };
         /** GraphService */
         GraphService: {
+            /** Language */
+            language: string | null;
             /** Name */
             name: string;
             /** Service Id */
             service_id: number;
+            /** Team Name */
+            team_name: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1111,6 +1191,17 @@ export interface components {
             /** Redis */
             redis: boolean;
         };
+        /** LicenceRisk */
+        LicenceRisk: {
+            /** Is Direct */
+            is_direct: boolean;
+            /** Licence */
+            licence: string;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+        };
         /** MaintainerSyncOut */
         MaintainerSyncOut: {
             /** Maintainers Upserted */
@@ -1171,17 +1262,6 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "admin";
-        };
-        /** Page[VulnOut] */
-        Page_VulnOut_: {
-            /** Items */
-            items: components["schemas"]["VulnOut"][];
-            /** Page */
-            page: number;
-            /** Page Size */
-            page_size: number;
-            /** Total */
-            total: number;
         };
         /** PlanCreate */
         PlanCreate: {
@@ -1275,6 +1355,13 @@ export interface components {
             service_id: number;
             /** Service Name */
             service_name: string;
+        };
+        /** RisksOut */
+        RisksOut: {
+            /** Abandoned */
+            abandoned: components["schemas"]["AbandonedPackage"][];
+            /** Licences */
+            licences: components["schemas"]["LicenceRisk"][];
         };
         /**
          * RuntimeSample
@@ -1383,6 +1470,8 @@ export interface components {
             team_name: string;
             /** Vuln Count */
             vuln_count: number;
+            /** Worst Severity */
+            worst_severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "NONE") | null;
         };
         /** ServicePatch */
         ServicePatch: {
@@ -1415,6 +1504,11 @@ export interface components {
              * @default 0
              */
             MEDIUM: number;
+            /**
+             * Unscored
+             * @default 0
+             */
+            UNSCORED: number;
         };
         /** SkippedSample */
         SkippedSample: {
@@ -1565,26 +1659,28 @@ export interface components {
             /** Vuln Id */
             vuln_id: number;
         };
-        /** VulnOut */
-        VulnOut: {
-            /** Affected Packages */
-            affected_packages: number;
-            /** Affected Services */
-            affected_services: number;
-            /** Cvss Score */
-            cvss_score: number | null;
-            /** Has Fix */
-            has_fix: boolean;
-            /** Osv Id */
-            osv_id: string;
-            /** Published At */
-            published_at: string | null;
-            /** Severity */
-            severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "NONE") | null;
-            /** Title */
-            title: string | null;
-            /** Vuln Id */
-            vuln_id: number;
+        /** VulnHit */
+        VulnHit: {
+            /** Ecosystem */
+            ecosystem: string;
+            /** Fixed In */
+            fixed_in: string | null;
+            /** Name */
+            name: string;
+            /** Version */
+            version: string;
+        };
+        /** VulnPage */
+        VulnPage: {
+            /** Items */
+            items: components["schemas"]["VulnRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            severity_counts: components["schemas"]["SeverityCounts"];
+            /** Total */
+            total: number;
         };
         /** VulnRef */
         VulnRef: {
@@ -1596,6 +1692,38 @@ export interface components {
             severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "NONE") | null;
             /** Vuln Id */
             vuln_id: number;
+        };
+        /** VulnRow */
+        VulnRow: {
+            /** Affected Packages */
+            affected_packages: number;
+            /** Affected Services */
+            affected_services: number;
+            /** Cvss Score */
+            cvss_score: number | null;
+            /** Has Fix */
+            has_fix: boolean;
+            /** Hits */
+            hits: components["schemas"]["VulnHit"][];
+            /** Osv Id */
+            osv_id: string;
+            /** Published At */
+            published_at: string | null;
+            /** Services */
+            services: components["schemas"]["VulnService"][];
+            /** Severity */
+            severity: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "NONE") | null;
+            /** Title */
+            title: string | null;
+            /** Vuln Id */
+            vuln_id: number;
+        };
+        /** VulnService */
+        VulnService: {
+            /** Name */
+            name: string;
+            /** Service Id */
+            service_id: number;
         };
         /** VulnerablePackage */
         VulnerablePackage: {
@@ -1621,6 +1749,39 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    batch_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_BatchItem__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     blast_radius_blast_radius__service_id__get: {
         parameters: {
             query?: never;
@@ -2380,6 +2541,37 @@ export interface operations {
             };
         };
     };
+    service_risks_services__service_id__risks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_RisksOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tokens_services__service_id__tokens_get: {
         parameters: {
             query?: never;
@@ -2797,8 +2989,9 @@ export interface operations {
     list_vulnerabilities_vulnerabilities_get: {
         parameters: {
             query?: {
-                severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW") | null;
+                severity?: ("CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "UNSCORED") | null;
                 ecosystem?: ("npm" | "pypi" | "cargo" | "go") | null;
+                service?: number | null;
                 q?: string | null;
                 sort?: "cvss_score" | "published_at";
                 order?: "asc" | "desc";
@@ -2817,7 +3010,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Envelope_Page_VulnOut__"];
+                    "application/json": components["schemas"]["Envelope_VulnPage_"];
                 };
             };
             /** @description Validation Error */

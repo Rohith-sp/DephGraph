@@ -1,0 +1,285 @@
+"use client";
+
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { readAdvisory } from "@/app/actions";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
+import { SeverityBadge } from "@/components/ui/severity-badge";
+import { tab } from "@/components/ui/tabs";
+import { bandOf, SEVERITIES, severityName } from "@/lib/severity";
+import type { Advisory, Vulnerability, VulnerabilityPage } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { ECOSYSTEMS, ORDERS, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
+
+const FIRST = 10; // rows before "Show all"
+
+const packages = (v: Vulnerability) => v.hits.map((h) => `${h.name} ${h.version}`).join(", ");
+
+/** The advisory's own description, fetched when asked for. Mount with a key per vulnerability. */
+function FullText({ id }: { id: number }) {
+  const [text, setText] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  const load = () =>
+    start(async () => {
+      const r = await readAdvisory(id);
+      const about = (a: Advisory) => [a.summary !== a.title && a.summary, a.details].filter(Boolean).join("\n\n");
+      setText(r.ok ? about(r.value) || "The advisory has no description." : `Could not load it: ${r.error}`);
+    });
+  return text === null ? (
+    <Button variant="outline" size="sm" className="mt-4" disabled={pending} onClick={load}>
+      {pending ? "Loading…" : "Read the advisory"}
+    </Button>
+  ) : (
+    <p tabIndex={0} role="region" aria-label="Advisory text" className="mt-4 max-h-64 overflow-y-auto whitespace-pre-line break-words text-sm text-fg2">
+      {text}
+    </p>
+  );
+}
+
+function Detail({ vuln }: { vuln: Vulnerability }) {
+  const fixes = [...new Map(vuln.hits.map((h) => [`${h.name} ${h.fixed_in}`, h])).values()];
+  const severalPackages = new Set(vuln.hits.map((h) => h.name)).size > 1;
+  return (
+    <>
+      <SeverityBadge severity={bandOf(vuln.severity)} score={vuln.cvss_score} />
+      <h2 className="mb-1 mt-3 break-words text-[22px]">{packages(vuln)}</h2>
+      <p>{vuln.title ?? vuln.osv_id}</p>
+      <dl className="mt-[18px] grid gap-3 [&_dd]:break-words [&_dt]:text-xs [&_dt]:text-fg2">
+        <div>
+          <dt>Upgrade to</dt>
+          {fixes.map((h) => (
+            <dd key={`${h.name} ${h.fixed_in}`} className="font-semibold">
+              {severalPackages && `${h.name} `}
+              {h.fixed_in ?? "No fixed version yet"}
+            </dd>
+          ))}
+        </div>
+        <div>
+          <dt>Reaches</dt>
+          <dd>
+            {vuln.services.map((s, i) => (
+              <span key={s.service_id}>
+                {i > 0 && ", "}
+                <Link href={`/services/${s.service_id}`} className="underline underline-offset-[3px] hover:text-accent">
+                  {s.name}
+                </Link>
+              </span>
+            ))}
+          </dd>
+        </div>
+        {vuln.published_at && (
+          <div>
+            <dt>Published</dt>
+            <dd>{vuln.published_at.slice(0, 10)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Advisory</dt>
+          <dd>
+            <a
+              href={`https://osv.dev/vulnerability/${encodeURIComponent(vuln.osv_id)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-[3px] hover:text-accent"
+            >
+              {vuln.osv_id}
+            </a>
+          </dd>
+        </div>
+      </dl>
+      <FullText key={vuln.vuln_id} id={vuln.vuln_id} />
+    </>
+  );
+}
+
+interface Props {
+  data: VulnerabilityPage;
+  initial: VulnQuery;
+  /** `data` is every vulnerability there is, so filtering happens here without another request. */
+  complete: boolean;
+  services: { service_id: number; name: string }[];
+}
+
+export function VulnExplorer({ data, initial, complete, services }: Props) {
+  const [query, setQuery] = useState(initial);
+  const [text, setText] = useState(initial.q ?? "");
+  const [picked, setPicked] = useState<number | null>(null);
+  const [all, setAll] = useState(false);
+
+
+  const apply = (patch: Partial<VulnQuery>) => {
+    const next = { ...query, page: 1, ...patch };
+    // Not the router: Next 15.5 sometimes fetches a same-page query change and then never shows it.
+    if (!complete) return window.location.assign(vulnHref(next));
+    setQuery(next);
+    window.history.replaceState(null, "", vulnHref(next));
+  };
+
+  // The same rules as GET /vulnerabilities, which filters when there are too many to send at once.
+  const q = query.q?.toLowerCase();
+  const matching = complete
+    ? data.items.filter(
+        (v) =>
+          (!query.service || v.services.some((s) => s.service_id === query.service)) &&
+          (!query.ecosystem || v.hits.some((h) => h.ecosystem === query.ecosystem)) &&
+          (!q || [v.osv_id, v.title ?? "", ...v.hits.map((h) => h.name)].some((t) => t.toLowerCase().includes(q))),
+      )
+    : data.items;
+  const counts = complete
+    ? Object.fromEntries(SEVERITIES.map((s) => [s, matching.filter((v) => bandOf(v.severity) === s).length]))
+    : data.severity_counts;
+  const everything = SEVERITIES.reduce((n, s) => n + (counts[s] ?? 0), 0);
+  const { sort, order } = ORDERS[query.order];
+  const rank = (v: Vulnerability) => (sort === "cvss_score" ? v.cvss_score : v.published_at ? Date.parse(v.published_at) : null);
+  const rows = !complete
+    ? matching
+    : matching
+        .filter((v) => !query.severity || bandOf(v.severity) === query.severity)
+        .sort((a, b) => {
+          const [x, y] = [rank(a), rank(b)];
+          if (x == null || y == null) return Number(x == null) - Number(y == null) || a.vuln_id - b.vuln_id; // unknown last
+          return (order === "asc" ? x - y : y - x) || a.vuln_id - b.vuln_id;
+        });
+  const shown = all ? rows : rows.slice(0, FIRST);
+  const selected = shown.find((v) => v.vuln_id === picked) ?? shown[0];
+  const pages = Math.max(1, Math.ceil(data.total / data.page_size));
+
+  return (
+    <>
+      <form
+        role="search"
+        className="my-5 grid gap-2.5 grid-cols-2 sm:grid-cols-[minmax(0,1fr)_12em_10em_11em]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply({ q: text.trim() || undefined });
+        }}
+      >
+        <Input
+          type="search"
+          className="col-span-2 sm:col-span-1"
+          aria-label="Search vulnerabilities"
+          placeholder="Title, ID or package"
+          value={text}
+          maxLength={200}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (complete) apply({ q: e.target.value.trim() || undefined });
+          }}
+        />
+        <Select
+          aria-label="Service"
+          className="col-span-2 sm:col-span-1"
+          value={query.service ?? ""}
+          onChange={(e) => apply({ service: Number(e.target.value) || undefined })}
+        >
+          <option value="">All services</option>
+          {services.map((s) => (
+            <option key={s.service_id} value={s.service_id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+        <Select aria-label="Ecosystem" value={query.ecosystem ?? ""} onChange={(e) => apply({ ecosystem: e.target.value || undefined })}>
+          <option value="">All types</option>
+          {ECOSYSTEMS.map((e) => (
+            <option key={e} value={e}>
+              {e}
+            </option>
+          ))}
+        </Select>
+        <Select aria-label="Order" value={query.order} onChange={(e) => apply({ order: e.target.value as Order })}>
+          {(Object.keys(ORDERS) as Order[]).map((o) => (
+            <option key={o} value={o}>
+              {ORDERS[o].label}
+            </option>
+          ))}
+        </Select>
+        <div role="group" aria-label="Severity" className="col-span-full flex flex-wrap gap-1.5">
+          {[undefined, ...SEVERITIES].map((s) => (
+            <button
+              key={s ?? "all"}
+              type="button"
+              aria-pressed={query.severity === s}
+              className={tab(query.severity === s)}
+              onClick={() => apply({ severity: s })}
+            >
+              {s ? severityName(s) : "All"} {s ? (counts[s] ?? 0) : everything}
+            </button>
+          ))}
+        </div>
+      </form>
+      {!selected ? (
+        <p className="text-fg2">Nothing matches. Clear the search or pick another filter.</p>
+      ) : (
+        <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div>
+            <ul aria-label="Vulnerabilities">
+              {shown.map((v) => {
+                const on = v === selected;
+                return (
+                  <li key={v.vuln_id} className="border-b border-line">
+                    <button
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setPicked(v.vuln_id)}
+                      className={cn(
+                        "grid w-full grid-cols-[5.4em_2.6em_minmax(0,1fr)] items-center gap-2.5 px-2 py-3 text-left transition-colors",
+                        on ? "bg-[#e3ecff]" : "hover:bg-[#f3f7ff]",
+                      )}
+                    >
+                      <span>
+                        <SeverityBadge severity={bandOf(v.severity)} />
+                      </span>
+                      <span className="font-semibold tabular-nums">{v.cvss_score?.toFixed(1)}</span>
+                      <span className="min-w-0 break-words">
+                        {packages(v)}
+                        <span className="block text-xs text-fg2">
+                          {v.title ?? v.osv_id}
+                          {v.services.length > 1 && ` · ${v.services.length} services`}
+                          {!v.has_fix && " · no fix yet"}
+                        </span>
+                      </span>
+                    </button>
+                    {/* On a narrow screen the panel would be far below the row that opened it. */}
+                    {on && picked !== null && (
+                      <div className="px-2 pb-5 pt-3 lg:hidden">
+                        <Detail vuln={v} />
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            {rows.length > shown.length && (
+              <Button variant="outline" className="mt-3.5" onClick={() => setAll(true)}>
+                Show all {rows.length}
+              </Button>
+            )}
+            {!complete && pages > 1 && (
+              <nav aria-label="Pages" className="mt-4 flex items-center gap-3 text-fg2">
+                <span>
+                  Page {data.page} of {pages}
+                </span>
+                {data.page > 1 && (
+                  <a className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page - 1 })}>
+                    Previous
+                  </a>
+                )}
+                {data.page < pages && (
+                  <a className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page + 1 })}>
+                    Next
+                  </a>
+                )}
+              </nav>
+            )}
+          </div>
+          <aside aria-label="Details" aria-live="polite" className="sticky top-[88px] hidden max-h-[calc(100vh-108px)] overflow-y-auto rounded-xl border border-[#d5deed] px-[22px] py-5 lg:block">
+            <Detail vuln={selected} />
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}

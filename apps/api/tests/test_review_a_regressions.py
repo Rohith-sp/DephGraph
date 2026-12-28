@@ -41,7 +41,7 @@ def _forged(header: dict) -> dict[str, str]:
 def jwks(monkeypatch):
     monkeypatch.setattr(settings, "supabase_url", "http://supabase.test")
     monkeypatch.setattr(auth, "_jwks", {})
-    monkeypatch.setattr(auth, "_jwks_fetched", 0.0)
+    monkeypatch.setattr(auth, "_jwks_fetched", float("-inf"))
     pem, pub = _keypair("k1")
     with respx.mock:
         respx.get(JWKS_URL).mock(return_value=httpx.Response(200, json={"keys": [pub]}))

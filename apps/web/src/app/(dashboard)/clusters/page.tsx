@@ -1,4 +1,5 @@
-import { ClusterScatter } from "@/components/charts/ClusterScatter";
+import { ClusterMap } from "@/components/charts/ClusterMap";
+import { Mascot } from "@/components/mascot/Mascot";
 import { api } from "@/lib/api";
 import type { Cluster, ClusterRedundancy } from "@/lib/types";
 
@@ -10,28 +11,17 @@ export default async function ClustersPage() {
   return (
     <>
       <h1>Clusters</h1>
+      <p className="mt-2 text-fg2">
+        Packages that do similar jobs sit close together. Pick a group to see where a service carries more than one.
+      </p>
       {clusters.length === 0 ? (
-        <p className="text-fg2">No clusters yet. Trigger a recompute from the API to generate them.</p>
+        <div className="mt-6 flex items-center gap-5">
+          <Mascot size={96} />
+          <p className="max-w-[26em] text-fg2">No groups yet. They appear once there are enough packages to compare.</p>
+        </div>
       ) : (
-        <ClusterScatter clusters={clusters} />
+        <ClusterMap clusters={clusters} redundancy={redundancy} />
       )}
-      <section aria-labelledby="redundancy-h" className="space-y-3">
-        <h2 id="redundancy-h">
-          Redundant packages
-        </h2>
-        {redundancy.length === 0 ? (
-          <p className="text-fg2">No redundancy detected.</p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {redundancy.map((r) => (
-              <li key={`${r.service_id}-${r.cluster_id}`} className="py-3">
-                {r.package_count} {r.cluster_label} packages in {r.service_name}:{" "}
-                <span className="text-fg2">{r.packages.join(", ")}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
     </>
   );
 }

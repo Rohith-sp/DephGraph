@@ -1,62 +1,54 @@
-import { Suspense } from "react";
-import { VulnDetailPanel } from "@/components/tables/VulnDetailPanel";
-import { VulnFilters } from "@/components/tables/VulnFilters";
-import { VulnTable, vulnHref, type VulnQuery } from "@/components/tables/VulnTable";
-import { Skeleton } from "@/components/ui/skeleton";
-import { api, ApiError } from "@/lib/api";
-import { ECOSYSTEMS, SEVERITIES } from "@/lib/severity";
-import type { VulnDetail, VulnerabilityPage } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { Mascot } from "@/components/mascot/Mascot";
+import { VulnExplorer } from "@/components/tables/VulnExplorer";
+import { api } from "@/lib/api";
+import { SEVERITIES } from "@/lib/severity";
+import type { Service, VulnerabilityPage } from "@/lib/types";
+import { ECOSYSTEMS, ORDERS, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
 
 type Params = Record<string, string | string[] | undefined>;
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-// Anything outside the list would be a 422 from the API, so unknown values mean "no filter".
-const oneOf = (v: string | string[] | undefined, allowed: readonly string[]) => {
-  const x = one(v);
-  return x && allowed.includes(x) ? x : undefined;
+const PAGE = 200; // the API's largest page: nearly every team's whole list, so filters need no request
+
+const id = (v: string | undefined) => {
+  const n = Number(v);
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
 };
 
-async function Results({ query }: { query: VulnQuery }) {
-  const qs = new URLSearchParams({ sort: query.sort, order: query.order, page: String(query.page), page_size: "50" });
-  (["severity", "ecosystem", "q"] as const).forEach((k) => query[k] && qs.set(k, query[k]));
-  const [data, detail] = await Promise.all([
-    api<VulnerabilityPage>(`/vulnerabilities?${qs}`),
-    query.vuln
-      ? api<VulnDetail>(`/vulnerabilities/${query.vuln}`).catch((e) => {
-          if (e instanceof ApiError && e.status === 404) return null; // stale or foreign link: just the list
-          throw e;
-        })
-      : null,
-  ]);
-  return (
-    <div className={cn("grid gap-8", detail && "xl:grid-cols-[minmax(0,1fr)_360px]")}>
-      {detail && <VulnDetailPanel vuln={detail} closeHref={vulnHref(query, { vuln: undefined })} />}
-      <div className="min-w-0 xl:order-first">
-        <VulnTable data={data} query={query} compact={detail !== null} />
-      </div>
-    </div>
-  );
-}
-
-// No loading.tsx for this route: one makes the router bug described at vulnHref far more frequent.
 export default async function VulnerabilitiesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
+  const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);
+  // Anything the API would refuse means "no filter".
   const query: VulnQuery = {
-    severity: oneOf(sp.severity, SEVERITIES),
-    ecosystem: oneOf(sp.ecosystem, ECOSYSTEMS),
-    q: one(sp.q),
-    sort: one(sp.sort) === "published_at" ? "published_at" : "cvss_score",
-    order: one(sp.order) === "asc" ? "asc" : "desc",
-    page: Math.max(1, Number(one(sp.page)) || 1),
-    vuln: /^\d+$/.test(one(sp.vuln) ?? "") ? one(sp.vuln) : undefined,
+    severity: SEVERITIES.find((s) => s === one("severity")),
+    ecosystem: ECOSYSTEMS.find((e) => e === one("ecosystem")),
+    service: id(one("service")),
+    q: one("q")?.trim().slice(0, 200) || undefined,
+    order:
+      (Object.keys(ORDERS) as Order[]).find((o) => ORDERS[o].sort === one("sort") && ORDERS[o].order === (one("order") ?? "desc")) ??
+      "worst",
+    page: Math.min(id(one("page")) ?? 1, 1_000_000),
   };
+  const [first, services] = await Promise.all([
+    api<VulnerabilityPage>(`/vulnerabilities?page_size=${PAGE}`),
+    api<Service[]>("/services"),
+  ]);
+  const complete = first.total <= PAGE;
+  const filtered = vulnHref(query).split("?")[1];
+  const data = complete || !filtered ? first : await api<VulnerabilityPage>(`/vulnerabilities?page_size=${PAGE}&${filtered}`);
   return (
     <>
       <h1>Vulnerabilities</h1>
-      <VulnFilters />
-      <Suspense fallback={<Skeleton className="h-96" />}>
-        <Results query={query} />
-      </Suspense>
+      {first.total === 0 ? (
+        <div className="mt-6 flex items-center gap-5">
+          <Mascot size={96} />
+          <p className="max-w-[26em] text-fg2">
+            {services.some((s) => s.package_count > 0)
+              ? "Nothing open. No package in production has a known vulnerability."
+              : "Nothing to check yet. Vulnerabilities show up once a service has packages."}
+          </p>
+        </div>
+      ) : (
+        <VulnExplorer data={data} initial={query} complete={complete} services={services.filter((s) => s.vuln_count > 0 || s.service_id === query.service)} />
+      )}
     </>
   );
 }

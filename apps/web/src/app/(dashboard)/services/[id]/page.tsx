@@ -1,17 +1,122 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { DependencyGraph } from "@/components/graph/DependencyGraph";
+import { DependencyTree } from "@/components/graph/DependencyTree";
 import { RevokeToken, TokenForm } from "@/components/settings/Forms";
-import { PrunableTable } from "@/components/tables/PrunableTable";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { ServiceActions } from "@/components/settings/ServiceActions";
+import { Badge } from "@/components/ui/badge";
 import { api, ApiError } from "@/lib/api";
-import type { PrunablePackage, ServiceGraph, ServiceToken } from "@/lib/types";
+import { languageName } from "@/lib/language";
+import type { PrunablePackage, ServiceGraph, ServiceRisks, ServiceToken, Verdict } from "@/lib/types";
+
+const row = "flex items-center justify-between gap-4 border-t border-line py-2.5";
+
+/** Packages a collector reported on that were never loaded, vulnerable ones first. */
+function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: ServiceGraph }) {
+  const nodes = new Map(graph.nodes.map((n) => [n.id, n]));
+  const rows = prunable
+    .map((p) => ({ ...p, node: nodes.get(`${p.package_id}@${p.version}`) }))
+    .sort((a, b) => (b.node?.max_cvss ?? 0) - (a.node?.max_cvss ?? 0) || a.name.localeCompare(b.name));
+  if (rows.length === 0)
+    return (
+      <p className="mt-1.5 text-fg2">
+        {graph.nodes.some((n) => n.running != null)
+          ? "Every package the collector reported on was seen running."
+          : "No runtime data yet. A Python or Node collector reports which packages your service really loads."}
+      </p>
+    );
+  return (
+    <>
+      <p className="mb-2.5 mt-1.5 text-fg2">Check imports before you remove any of these.</p>
+      <ul className="max-h-[430px] overflow-y-auto pr-1">
+        {rows.map((r) => (
+          <li key={`${r.package_id}@${r.version}`} className={row}>
+            <span className="break-all">
+              {r.name} {r.version}
+              <span className="block text-xs text-fg2">
+                {r.ecosystem}, loaded {r.exec_count} times in deployment {r.deploy_seq}
+              </span>
+            </span>
+            {r.node?.vuln_count ? (
+              <span className="text-crit">Vulnerable</span>
+            ) : (
+              <span className="shrink-0 text-fg2">{r.node?.is_direct ? "Installed" : "Came along"}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Upkeep({ risks }: { risks: ServiceRisks }) {
+  return (
+    <>
+      <p className="mb-2.5 mt-1.5 text-fg2">Copyleft licences, and packages whose maintainers have gone quiet.</p>
+      {risks.licences.length + risks.abandoned.length === 0 ? (
+        <p className={row}>Nothing to watch here.</p>
+      ) : (
+        <ul className="max-h-[430px] overflow-y-auto pr-1">
+          {risks.licences.map((l) => (
+            <li key={`l ${l.name}@${l.version}`} className={row}>
+              <span className="break-all">
+                {l.name} {l.version}
+                <span className="block text-xs text-fg2">{l.is_direct ? "Installed" : "Came along"}</span>
+              </span>
+              <Badge variant="medium">{l.licence}</Badge>
+            </li>
+          ))}
+          {risks.abandoned.map((a) => (
+            <li key={`a ${a.name}@${a.version}`} className={row}>
+              <span className="break-all">
+                {a.name} {a.version}
+              </span>
+              <span className="shrink-0 text-fg2">Abandonment {a.score}/100</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const VERDICT = { BLOCK: ["critical", "Block"], ADVISORY: ["medium", "Advisory"], PASS: ["default", "Pass"] } as const;
+
+function PullRequests({ verdicts }: { verdicts: Verdict[] }) {
+  return (
+    <>
+      <p className="mb-2.5 mt-1.5 text-fg2">New packages are checked when a pull request adds them.</p>
+      {verdicts.length === 0 ? (
+        <p className={row}>No pull request has added a package yet.</p>
+      ) : (
+        <ul className="max-h-[430px] overflow-y-auto pr-1">
+          {verdicts.map((v) => (
+            <li key={`${v.pr_number} ${v.dep_name}`} className={row}>
+              <span className="min-w-0 break-words">
+                {v.dep_name} <span className="text-fg2">in #{v.pr_number}</span>
+                <span className="block text-xs text-fg2">
+                  {v.decided_at.slice(0, 10)}
+                  {v.reasoning && `: ${v.reasoning}`}
+                </span>
+              </span>
+              <Badge variant={VERDICT[v.verdict][0]} className="shrink-0">
+                {VERDICT[v.verdict][1]}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
 
 export default async function ServiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound();
-  const [graph, prunable, tokens] = await Promise.all([
+  const [graph, prunable, risks, verdicts, tokens] = await Promise.all([
     api<ServiceGraph>(`/services/${id}/graph`),
     api<PrunablePackage[]>(`/services/${id}/prunable`),
+    api<ServiceRisks>(`/services/${id}/risks`),
+    api<Verdict[]>(`/pr-gate/verdicts/${id}`),
     // Only team admins may list tokens (403 for everyone else): no section for them.
     api<ServiceToken[]>(`/services/${id}/tokens`).catch((e) => {
       if (e instanceof ApiError && e.status === 403) return null;
@@ -21,55 +126,70 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
     if (e instanceof ApiError && e.status === 404) notFound();
     throw e;
   });
+  const { service } = graph;
   return (
     <>
-      <h1>{graph.service.name}</h1>
+      <p className="mb-2">
+        <Link href="/services" className="underline underline-offset-[3px]">
+          Services
+        </Link>{" "}
+        / {service.name}
+      </p>
+      <div className="mb-[22px] flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="break-all">{service.name}</h1>
+          <p className="mt-1.5 text-fg2">{[service.team_name, languageName(service.language)].filter(Boolean).join(", ")}</p>
+        </div>
+        <ServiceActions serviceId={service.service_id} name={service.name} admin={tokens !== null} />
+      </div>
       {graph.truncated && (
-        <p role="status" className="rounded-xl bg-med/20 p-3">
-          Partial graph: the dependency tree was cut at the depth limit, so deeper packages and their
-          vulnerabilities are not shown.
+        <p role="status" className="mb-4 rounded-xl bg-med/20 p-3">
+          Partial graph: the dependency tree was cut at the depth limit, so deeper packages and their vulnerabilities are
+          not shown.
         </p>
       )}
-      <DependencyGraph key={graph.service.service_id} graph={graph} />
-      <section aria-labelledby="prunable-h" className="space-y-3">
-        <h2 id="prunable-h">
-          Prunable packages
-        </h2>
-        <PrunableTable rows={prunable} />
-      </section>
-      {tokens && (
-        <section aria-labelledby="tokens-h" className="space-y-3">
-          <h2 id="tokens-h">Ingest tokens</h2>
-          <p className="text-fg2">
-            Runtime collectors send liveness with <code>Authorization: Bearer &lt;token&gt;</code> for service{" "}
-            {graph.service.service_id}.
-          </p>
-          {tokens.length > 0 && (
-            <Table>
-              <caption className="sr-only">Ingest tokens</caption>
-              <THead>
-                <TR>
-                  <TH>Name</TH>
-                  <TH>Last used</TH>
-                  <TH>Status</TH>
-                  <TH />
-                </TR>
-              </THead>
-              <TBody>
-                {tokens.map((t) => (
-                  <TR key={t.token_id}>
-                    <TD>{t.name}</TD>
-                    <TD className="text-fg2">{t.last_used_at ? t.last_used_at.slice(0, 16).replace("T", " ") : "never"}</TD>
-                    <TD className="text-fg2">{t.revoked_at ? "revoked" : "active"}</TD>
-                    <TD>{!t.revoked_at && <RevokeToken serviceId={graph.service.service_id} tokenId={t.token_id} name={t.name} />}</TD>
-                  </TR>
-                ))}
-              </TBody>
-            </Table>
-          )}
-          <TokenForm serviceId={graph.service.service_id} />
+      <DependencyTree key={service.service_id} graph={graph} />
+      <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-2">
+        <section aria-labelledby="idle-h">
+          <h2 id="idle-h">Not seen running</h2>
+          <NotRunning prunable={prunable} graph={graph} />
         </section>
-      )}
+        <section aria-labelledby="upkeep-h">
+          <h2 id="upkeep-h">Licences and upkeep</h2>
+          <Upkeep risks={risks} />
+        </section>
+        <section aria-labelledby="pr-h">
+          <h2 id="pr-h">Pull request checks</h2>
+          <PullRequests verdicts={verdicts} />
+        </section>
+        {tokens && (
+          <section aria-labelledby="tokens-h">
+            <h2 id="tokens-h">Ingest tokens</h2>
+            <p className="mb-2.5 mt-1.5 text-fg2">
+              Collectors and CI send data for service {service.service_id} with <code className="text-sm">Authorization: Bearer &lt;token&gt;</code>.
+            </p>
+            {tokens.length > 0 && (
+              <ul aria-label="Ingest tokens" className="mb-4">
+                {tokens.map((t) => (
+                  <li key={t.token_id} className={row}>
+                    <span className="min-w-0 break-words">
+                      {t.name}
+                      <span className="block text-xs text-fg2">
+                        {t.last_used_at ? `Last used ${t.last_used_at.slice(0, 16).replace("T", " ")} UTC` : "Never used"}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2 text-fg2">
+                      {t.revoked_at ? "Revoked" : "Active"}
+                      {!t.revoked_at && <RevokeToken serviceId={service.service_id} tokenId={t.token_id} name={t.name} />}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <TokenForm serviceId={service.service_id} />
+          </section>
+        )}
+      </div>
     </>
   );
 }

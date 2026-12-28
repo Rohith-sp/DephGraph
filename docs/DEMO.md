@@ -58,7 +58,7 @@ Optional: `scripts/tx_two_sessions.sh lostupdate` (plain SELECT loses an update,
 | Page | Say |
 |---|---|
 | Overview | same 23-table design running on PostgreSQL; counts come from SQL views |
-| Services → api-gateway | dependency graph (React Flow); blast radius with the shortest path to each vulnerable package (recursive closure + BFS, cached in Redis 24 h) |
+| Services → api-gateway | dependency tree; blast radius with the shortest path to each vulnerable package (recursive closure + BFS, cached in Redis 24 h) |
 | Vulnerabilities | OSV advisories with CVSS and affected services |
 | Remediation → team Platform | greedy set cover: each step = one upgrade, with cumulative coverage % |
 | Clusters | NLP: SBERT embeddings → UMAP → HDBSCAN → c-TF-IDF labels; cluster count depends on the data; redundancy = a service using 2+ packages of one cluster |

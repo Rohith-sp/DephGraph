@@ -18,7 +18,7 @@ from app.jobs import cluster as cluster_engine
 from app.models.mongo import ensure_indexes
 from app.routers.vulnerabilities import MINE, SELECT
 from app.schemas import analysis as schemas
-from app.schemas.common import Envelope, Page
+from app.schemas.common import Envelope
 from app.services import cache, maintainers
 from app.services.queries import PRUNABLE_SQL, open_vuln_rows, rows
 from tests.conftest import TEST_DSN
@@ -58,14 +58,38 @@ def norm(x):
 
 async def old_graph(sid: int) -> dict:
     async with SessionLocal() as s:
-        svc = (await rows(s, "SELECT service_id, name FROM service WHERE service_id=:i", i=sid))[0]
+        svc = (await rows(s, "SELECT s.service_id, s.name, t.name AS team_name, s.language FROM service s "
+                          "JOIN team t USING (team_id) WHERE s.service_id=:i", i=sid))[0]
         from app.services.blast_radius import load_closure
         from app.services.queries import latest_seq
 
-        nodes, edges = await load_closure(s, sid, await latest_seq(s, sid))
+        seq = await latest_seq(s, sid)
+        nodes, edges = await load_closure(s, sid, seq)
+        fixes = await rows(
+            s,
+            "SELECT a.package_id, a.version_string, a.fixed_in FROM affects a "
+            "JOIN vulnerability v USING (vuln_id) ORDER BY v.cvss_score, v.vuln_id DESC",
+        )
+        seen = await rows(
+            s,
+            "SELECT package_id, version_string, bool_or(is_live) AS live FROM observes "
+            "WHERE (service_id, deploy_seq) = (:s, :q) GROUP BY 1, 2",
+            s=sid,
+            q=seq,
+        )
+    fixed = {(f["package_id"], f["version_string"]): f["fixed_in"] for f in fixes}  # worst wins
+    live = {(o["package_id"], o["version_string"]): o["live"] for o in seen}
     return {
         "service": svc,
-        "nodes": [{**n, "id": f"{n['package_id']}@{n['version']}"} for n in nodes],
+        "nodes": [
+            {
+                **n,
+                "id": f"{n['package_id']}@{n['version']}",
+                "fixed_in": fixed.get((n["package_id"], n["version"])),
+                "running": live.get((n["package_id"], n["version"])),
+            }
+            for n in nodes
+        ],
         "edges": [
             {
                 "id": f"{e['dep_package_id']}@{e['dep_version_string']}"
@@ -116,9 +140,9 @@ async def test_vulnerability_list_matches_old_output(client, auth, qs):
     assert r.status_code == 200 and r.json()["error"] is None
     page = r.json()["data"]
     again = json.loads(
-        Envelope[Page[schemas.VulnOut]].model_validate({"data": page}).model_dump_json()
+        Envelope[schemas.VulnPage].model_validate({"data": page}).model_dump_json()
     )["data"]
-    assert norm(page) == norm(again)  # exactly the VulnOut fields, nothing extra or missing
+    assert norm(page) == norm(again)  # exactly the VulnPage fields, nothing extra or missing
     if qs == "":
         async with SessionLocal() as s:
             old = await rows(
@@ -127,7 +151,7 @@ async def test_vulnerability_list_matches_old_output(client, auth, qs):
                 "ORDER BY v.cvss_score DESC NULLS LAST, v.vuln_id LIMIT 50",
                 teams=ALL_TEAMS,
             )
-        assert norm(page["items"]) == norm(dumped(list[schemas.VulnOut], old))
+        assert norm([{k: v for k, v in i.items() if k not in ("hits", "services")} for i in page["items"]]) == norm(dumped(list[schemas.VulnOut], old))
         assert page["total"] == len(old)
 
 
@@ -148,6 +172,7 @@ async def test_stats_matches_old_python_computation(client, auth):
             )
         )[0]
     sev = {k: sum(v == k for v in unique.values()) for k in ("CRITICAL", "HIGH", "MEDIUM", "LOW")}
+    sev["UNSCORED"] = len(unique) - sum(sev.values())
     want = {
         **counts,
         "open_vulns": len(unique),

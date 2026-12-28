@@ -1,19 +1,17 @@
-import type { Severity } from "@/lib/types";
+import type { Severity, Vulnerability } from "@/lib/types";
 
-// Must equal the backend parser set (osv_fetcher.OSV_ECOSYSTEM); apps/api/tests/test_parity.py asserts it.
-export const ECOSYSTEMS = ["pypi", "npm", "go", "cargo"];
+export const SEVERITIES: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNSCORED"];
 
-export const SEVERITIES: Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];
+/** The API's severity field, with "not scored" as a value of its own. */
+export const bandOf = (s: Vulnerability["severity"]): Severity => (s && s !== "NONE" ? s : "UNSCORED");
 
-// CSS variable per severity (defined in globals.css), so charts and chrome share one palette.
-export const sevVar: Record<Severity, string> = {
-  CRITICAL: "--crit",
-  HIGH: "--high",
-  MEDIUM: "--med",
-  LOW: "--low",
+export const severityName = (s: Severity) => s[0] + s.slice(1).toLowerCase();
+
+const COLOR: Record<Severity, string> = {
+  CRITICAL: "rgb(var(--crit))",
+  HIGH: "rgb(var(--high))",
+  MEDIUM: "rgb(var(--med))",
+  LOW: "rgb(var(--low))",
+  UNSCORED: "#c9d2e1",
 };
-export const sevColor = (s: Severity, alpha = 1) => `rgb(var(${sevVar[s]}) / ${alpha})`;
-
-// CVSS v3 qualitative bands; graph nodes only carry the score.
-export const severityFromCvss = (n: number): Severity =>
-  n >= 9 ? "CRITICAL" : n >= 7 ? "HIGH" : n >= 4 ? "MEDIUM" : "LOW";
+export const sevColor = (s: Severity) => COLOR[s];

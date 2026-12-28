@@ -34,7 +34,7 @@ export async function AddService({ teams, services }: { teams: MeTeam[]; service
       {connect && (
         <div className="space-y-3">
           <p className="text-fg2">Connect GitHub to pick a repository from a list. You choose which ones DephGraph can read.</p>
-          <GitHubButton next="/services" link={!linked}>
+          <GitHubButton next="/services?add" link={!linked}>
             {linked ? "Reconnect GitHub" : "Connect GitHub"}
           </GitHubButton>
         </div>

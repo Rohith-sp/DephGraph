@@ -1,4 +1,6 @@
 import asyncio
+import subprocess
+import sys
 import base64
 import hashlib
 import hmac
@@ -48,7 +50,7 @@ def _token(pem: bytes, kid: str, aud: str = "authenticated", exp: int = 600) -> 
 def jwks_state(monkeypatch):
     monkeypatch.setattr(settings, "supabase_url", "http://supabase.test")
     monkeypatch.setattr(auth, "_jwks", {})
-    monkeypatch.setattr(auth, "_jwks_fetched", 0.0)
+    monkeypatch.setattr(auth, "_jwks_fetched", float("-inf"))
 
 
 @respx.mock
@@ -98,6 +100,20 @@ async def test_concurrent_first_requests_share_one_jwks_fetch():
     route = respx.get(JWKS_URL).mock(side_effect=slow)
     claims = await asyncio.gather(*(auth.decode_token(_token(pem, "k1")) for _ in range(8)))
     assert len(claims) == 8 and route.call_count == 1
+
+
+@respx.mock
+async def test_machine_that_just_booted_still_fetches_the_keys(monkeypatch):
+    """monotonic() starts near zero on a fresh serverless machine: that must not look like cooldown."""
+    fresh = subprocess.run(
+        [sys.executable, "-c", "from app import auth; print(auth._jwks_fetched)"],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    monkeypatch.setattr(auth, "_jwks_fetched", float(fresh.stdout))
+    monkeypatch.setattr(auth.time, "monotonic", lambda: 3.0)
+    pem, pub = _keypair("k1")
+    route = respx.get(JWKS_URL).mock(return_value=httpx.Response(200, json={"keys": [pub]}))
+    assert (await auth._signing_key("k1"))["kid"] == "k1" and route.call_count == 1
 
 
 @respx.mock

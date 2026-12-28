@@ -85,7 +85,7 @@ flowchart LR
 
 | Layer | Technology |
 |---|---|
-| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, shadcn/ui, React Flow, Recharts |
+| Frontend | Next.js 15, React 19, TypeScript, Tailwind CSS, shadcn/ui |
 | Backend | FastAPI, SQLAlchemy 2 (async), Pydantic v2, structlog |
 | Data | PostgreSQL (Supabase), MongoDB Atlas M0, Upstash Redis |
 | Auth | Supabase Auth (GitHub sign-in and email) |

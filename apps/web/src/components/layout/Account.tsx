@@ -12,13 +12,13 @@ async function userLabel(): Promise<string> {
 export async function Account() {
   const label = await userLabel();
   return (
-    <div className="flex items-center gap-2 md:flex-col md:items-stretch">
-      <span title={label} className="hidden truncate px-3 text-xs text-fg2 sm:block">
+    <div className="flex items-center gap-1">
+      <span title={label} className="hidden max-w-[13em] truncate text-xs text-fg2 sm:block lg:max-w-[9em] xl:max-w-[14em]">
         {label}
       </span>
       {!authDisabled() && (
         <form action={signOut}>
-          <Button variant="ghost" type="submit" className="w-full justify-start px-3 hover:bg-card/50">
+          <Button variant="ghost" type="submit" className="whitespace-nowrap px-3 hover:bg-card/50">
             Sign out
           </Button>
         </form>

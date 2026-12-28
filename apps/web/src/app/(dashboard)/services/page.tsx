@@ -1,27 +1,41 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Mascot } from "@/components/mascot/Mascot";
 import { AddService } from "@/components/settings/AddService";
-import { Badge } from "@/components/ui/badge";
+import { AddServiceToggle } from "@/components/settings/AddServiceToggle";
+import { SeverityBadge } from "@/components/ui/severity-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { api, getMe } from "@/lib/api";
+import { languageName } from "@/lib/language";
+import { bandOf } from "@/lib/severity";
 import type { Service } from "@/lib/types";
 
 export const maxDuration = 300; // adding a service imports its repository inside the request
 
-export default async function ServicesPage() {
-  const [services, me] = await Promise.all([api<Service[]>("/services"), getMe()]);
+export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+  const [services, me, { add }] = await Promise.all([api<Service[]>("/services"), getMe(), searchParams]);
   const adminTeams = me.teams.filter((t) => t.role === "admin");
   return (
     <>
-      <h1>Services</h1>
-      {adminTeams.length > 0 && (
-        <Suspense fallback={<Skeleton className="h-56 w-full rounded-2xl" />}>
-          <AddService teams={adminTeams} services={services} />
-        </Suspense>
+      {adminTeams.length > 0 ? (
+        <AddServiceToggle startOpen={services.length === 0 || add !== undefined}>
+          <Suspense fallback={<Skeleton className="h-56 w-full animate-pulse rounded-2xl" />}>
+            <AddService teams={adminTeams} services={services} />
+          </Suspense>
+        </AddServiceToggle>
+      ) : (
+        <h1 className="mb-5">Services</h1>
       )}
       {services.length === 0 ? (
-        <p className="text-fg2">No services registered yet.</p>
+        <div className="flex items-center gap-5 py-4">
+          <Mascot size={96} />
+          <p className="max-w-[26em] text-fg2">
+            {adminTeams.length > 0
+              ? "No services yet. Add a repository above and its packages show up here."
+              : "No services yet. A team admin can add one."}
+          </p>
+        </div>
       ) : (
         <Table>
           <caption className="sr-only">Services</caption>
@@ -31,24 +45,26 @@ export default async function ServicesPage() {
               <TH>Team</TH>
               <TH>Language</TH>
               <TH className="text-right">Packages</TH>
-              <TH className="text-right">Vulns</TH>
+              <TH className="text-right">Vulnerabilities</TH>
               <TH className="text-right">Critical</TH>
+              <TH>Worst</TH>
             </TR>
           </THead>
           <TBody>
             {services.map((s) => (
               <TR key={s.service_id}>
                 <TD>
-                  <Link href={`/services/${s.service_id}`} className="font-medium hover:text-accent">
+                  <Link href={`/services/${s.service_id}`} className="font-medium underline-offset-4 hover:text-accent hover:underline">
                     {s.name}
                   </Link>
                 </TD>
                 <TD>{s.team_name}</TD>
-                <TD className="text-xs text-fg2">{s.language ?? "—"}</TD>
+                <TD>{languageName(s.language) ?? <span className="text-fg2">Unknown</span>}</TD>
                 <TD className="text-right">{s.package_count}</TD>
                 <TD className="text-right">{s.vuln_count}</TD>
-                <TD className="text-right">
-                  {s.critical_count > 0 ? <Badge variant="critical">{s.critical_count}</Badge> : 0}
+                <TD className="text-right">{s.critical_count}</TD>
+                <TD>
+                  {s.vuln_count > 0 ? <SeverityBadge severity={bandOf(s.worst_severity)} /> : <span className="text-fg2">None</span>}
                 </TD>
               </TR>
             ))}

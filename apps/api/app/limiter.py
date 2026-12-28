@@ -27,7 +27,8 @@ PREFIX = "dephgraph:rl:"
 _fallback = MovingWindowRateLimiter(MemoryStorage())
 # /health: keep-alive pings must never be throttled. /pr-gate/webhook: HMAC-verified (bad
 # signatures 401 before any DB/network work) and GitHub drops 429'd deliveries.
-EXEMPT_PATHS = {"/health", "/pr-gate/webhook"}
+# /batch: every read inside it is counted on its own.
+EXEMPT_PATHS = {"/health", "/pr-gate/webhook", "/batch"}
 
 
 def client_ip(request: Request) -> str:

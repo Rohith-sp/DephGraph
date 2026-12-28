@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { hydrated } from "./helpers";
 
 test.describe("signed out", () => {
   test.use({ storageState: { cookies: [], origins: [] } }); // a signed-in user is sent to /overview
@@ -13,13 +14,18 @@ test.describe("signed out", () => {
   });
 });
 
-test("a vulnerability opens its details and closes again", async ({ page }) => {
-  await page.goto("/vulnerabilities");
-  const title = page.getByRole("table").getByRole("link").nth(2); // after the two sortable headers
-  const name = (await title.textContent())!.trim();
-  await title.click();
-  const panel = page.getByRole("complementary", { name });
-  await expect(panel.getByRole("heading", { name: "Affected packages" })).toBeVisible();
-  await panel.getByRole("link", { name: "Close details" }).click();
-  await expect(panel).toHaveCount(0);
+test("Dex opens when pressed and says something", async ({ page }) => {
+  await page.goto("/overview");
+  const dex = await hydrated(page.getByRole("button", { name: /^Dex/ }));
+  await dex.click();
+  await expect(dex.locator("svg")).toHaveAttribute("data-open", "true");
+  await expect(dex.locator("xpath=..").getByRole("status")).not.toBeEmpty();
+});
+
+test("the browser tab shows Dex", async ({ page, request }) => {
+  await page.goto("/overview");
+  const href = await page.locator('link[rel="icon"]').first().getAttribute("href");
+  const icon = await request.get(href!, { maxRedirects: 0 });
+  expect(icon.status()).toBe(200);
+  expect(icon.headers()["content-type"]).toContain("image/svg+xml");
 });

@@ -8,8 +8,9 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import CurrentMember, Member, get_current_user, github_user_id, on_supabase
+from app.config import settings
 from app.database import DbSession
-from app.schemas.analysis import GraphOut, PrunableOut, ServiceOut
+from app.schemas.analysis import GraphOut, PrunableOut, RisksOut, ServiceOut
 from app.schemas.common import BigId, Envelope, ok
 from app.schemas.teams import (
     Done,
@@ -61,7 +62,10 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
                      FILTER (WHERE sv.package_id IS NOT NULL) AS package_count,
                    COUNT(DISTINCT sv.vuln_id) AS vuln_count,
                    COUNT(DISTINCT sv.vuln_id) FILTER (WHERE sv.severity = 'CRITICAL')
-                     AS critical_count
+                     AS critical_count,
+                   (ARRAY['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'])[MIN(array_position(
+                     ARRAY['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], sv.severity::text))]
+                     AS worst_severity
             FROM service s
             JOIN team t ON t.team_id = s.team_id
             LEFT JOIN sv ON sv.service_id = s.service_id
@@ -72,6 +76,7 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
             **team_params(member),
         ),
         member,
+        ver="v2:",  # v1 lacks worst_severity
     )
 
 
@@ -81,18 +86,28 @@ async def service_graph(
 ) -> Response:
     async def build() -> str:
         svc = await require_service(session, service_id, member)
-        latest = await rows(
+        (latest,) = await rows(
             session,
-            "SELECT deploy_seq, closure_truncated FROM deployment WHERE service_id = :id "
-            "AND environment = 'production' ORDER BY deploy_seq DESC LIMIT 1",
+            "SELECT t.name AS team_name, s.language, d.deploy_seq, d.closure_truncated FROM service s "
+            "JOIN team t USING (team_id) LEFT JOIN deployment d ON d.service_id = s.service_id "
+            "AND d.environment = 'production' WHERE s.service_id = :id "
+            "ORDER BY d.deploy_seq DESC NULLS LAST LIMIT 1",
             id=service_id,
         )
-        params = {"s": service_id, "q": latest[0]["deploy_seq"] if latest else None}
+        params = {"s": service_id, "q": latest["deploy_seq"]}
         nodes = edges = "[]"
         truncated = False
-        if latest:
-            truncated = bool(latest[0]["closure_truncated"])
-            nodes_sql = f"SELECT package_id || '@' || version AS id, n.* FROM ({NODES_SQL}) n"
+        if latest["deploy_seq"] is not None:
+            truncated = bool(latest["closure_truncated"])
+            nodes_sql = (
+                "SELECT n.package_id || '@' || n.version AS id, n.*, "
+                "(SELECT a.fixed_in FROM affects a JOIN vulnerability v USING (vuln_id) "
+                " WHERE (a.package_id, a.version_string) = (n.package_id, n.version) "
+                " ORDER BY v.cvss_score DESC NULLS LAST, v.vuln_id LIMIT 1) AS fixed_in, "
+                "(SELECT bool_or(o.is_live) FROM observes o WHERE (o.service_id, o.deploy_seq, "
+                " o.package_id, o.version_string) = (:s, :q, n.package_id, n.version)) AS running "
+                f"FROM ({NODES_SQL}) n"
+            )
             edges_sql = (
                 "SELECT dep_package_id || '@' || dep_version_string || '->' || ref_package_id "
                 "|| '@' || ref_version_string AS id, "
@@ -107,13 +122,18 @@ async def service_graph(
                 params,
             )
             nodes, edges = found.one()
-        service = {"service_id": svc["service_id"], "name": svc["name"]}
+        service = {
+            "service_id": svc["service_id"],
+            "name": svc["name"],
+            "team_name": latest["team_name"],
+            "language": latest["language"],
+        }
         return (
             f'{{"service":{json.dumps(service)},"nodes":{nodes},"edges":{edges},'
             f'"truncated":{json.dumps(truncated)}}}'
         )
 
-    return await cached_json(request, build, member, ver="v2:")  # v1 entries lack `truncated`
+    return await cached_json(request, build, member, ver="v3:")  # v2 lacks `running`
 
 
 @router.get("/{service_id}/prunable", response_model=Envelope[list[PrunableOut]])
@@ -129,6 +149,41 @@ async def service_prunable(
             sid=service_id,
             **team_params(member),
         )
+
+    return await cached_json(request, build, member)
+
+
+# Licences and upkeep of what the latest production deployment contains. The score threshold is the
+# PR gate's, so a package is called abandoned here exactly when the gate would remark on it.
+RISKS_SQL = f"""
+WITH {LATEST}, used AS (
+  SELECT r.package_id, r.version_string, p.name, p.ecosystem, r.is_direct
+  FROM latest l JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
+  JOIN package p ON p.package_id = r.package_id
+  WHERE l.service_id = :s)
+SELECT json_build_object(
+  'licences', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+     SELECT u.name, u.version_string AS version, l.spdx_id AS licence, u.is_direct
+     FROM used u JOIN package_version pv USING (package_id, version_string)
+     JOIN license l ON l.license_id = pv.license_id WHERE l.is_copyleft
+     ORDER BY u.name, u.version_string) x),
+  'abandoned', (SELECT coalesce(json_agg(x), '[]'::json) FROM (
+     SELECT u.name, u.version_string AS version, a.abandonment_score AS score
+     FROM used u JOIN v_abandonment a ON (a.name, a.ecosystem, a.version_string)
+                                       = (u.name, u.ecosystem, u.version_string)
+     WHERE a.abandonment_score >= :abandoned
+     ORDER BY a.abandonment_score DESC, u.name) x))::text
+"""
+
+
+@router.get("/{service_id}/risks", response_model=Envelope[RisksOut])
+async def service_risks(
+    service_id: BigId, request: Request, session: DbSession, member: CurrentMember
+) -> Response:
+    async def build() -> str:
+        await require_service(session, service_id, member)
+        params = {"s": service_id, "abandoned": settings.gate_advisory_abandonment}
+        return str((await session.execute(text(RISKS_SQL), params)).scalar_one())
 
     return await cached_json(request, build, member)
 

@@ -51,11 +51,11 @@ export function CreateTeam() {
         act(() => createTeam(name, slugify(name)), "Team created", () => form.reset());
       }}
     >
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Team name
-        <Input name="name" required maxLength={120} className="w-64" />
+        <Input name="name" required maxLength={120} className="w-64 max-w-full" />
       </label>
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" variant="outline" disabled={pending}>
         Create team
       </Button>
     </form>
@@ -66,7 +66,7 @@ export function InviteForm({ teamId }: { teamId: number }) {
   const { pending, act } = useAction();
   return (
     <form
-      className="flex flex-wrap items-end gap-3"
+      className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8em_auto]"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -76,15 +76,15 @@ export function InviteForm({ teamId }: { teamId: number }) {
         );
       }}
     >
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Invite by email
-        <Input name="email" type="email" required className="w-64" />
+        <Input name="email" type="email" required placeholder="name@example.com" />
       </label>
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Role
         <Select name="role" defaultValue="member">
-          <option value="member">member</option>
-          <option value="admin">admin</option>
+          <option value="member">Member</option>
+          <option value="admin">Admin</option>
         </Select>
       </label>
       <Button type="submit" disabled={pending}>
@@ -129,8 +129,8 @@ export function MemberControls({
         disabled={pending}
         onChange={(e) => act(() => setMemberRole(teamId, userId, e.target.value), "Role updated")}
       >
-        <option value="member">member</option>
-        <option value="admin">admin</option>
+        <option value="member">Member</option>
+        <option value="admin">Admin</option>
       </Select>
       <Button
         variant="ghost"
@@ -176,7 +176,7 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
         );
       }}
     >
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Team
         <Select name="team" className="w-48">
           {teams.map((t) => (
@@ -186,15 +186,15 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
           ))}
         </Select>
       </label>
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         GitHub repository URL
         <Input name="repo" required placeholder="https://github.com/owner/repo" className="w-80 max-w-full" />
       </label>
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Directory (monorepo)
         <Input name="root" placeholder="optional, e.g. apps/api" className="w-48" />
       </label>
-      <label className="flex flex-col gap-1.5 text-fg2">
+      <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Name
         <Input name="name" placeholder="optional" className="w-40" />
       </label>
@@ -226,11 +226,11 @@ export function TokenForm({ serviceId }: { serviceId: number }) {
           );
         }}
       >
-        <label className="flex flex-col gap-1.5 text-fg2">
+        <label className="flex flex-col gap-1.5 text-sm text-fg2">
           Token name
           <Input name="name" required maxLength={80} placeholder="e.g. production collector" className="w-64" />
         </label>
-        <Button type="submit" disabled={pending}>
+        <Button type="submit" variant="outline" disabled={pending}>
           Create token
         </Button>
       </form>

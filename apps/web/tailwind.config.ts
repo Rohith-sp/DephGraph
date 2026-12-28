@@ -27,7 +27,7 @@ const config: Config = {
         sans: ["var(--font-onest)", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["var(--font-geist-mono)", "ui-monospace", "monospace"],
       },
-      fontSize: { xs: ["13.5px", "1.45"], sm: ["15px", "1.55"] },
+      fontSize: { xs: ["14px", "1.45"], sm: ["15px", "1.5"] },
       transitionTimingFunction: { DEFAULT: "cubic-bezier(0.22, 1, 0.36, 1)" },
       transitionDuration: { DEFAULT: "150ms" },
     },

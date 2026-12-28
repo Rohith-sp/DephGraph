@@ -14,9 +14,20 @@ async def test_list_services(client, auth):
     assert len(items) == 5
     assert set(items[0]) == {
         "service_id", "team_id", "team_name", "name", "language", "repo_url", "root_path",
-        "package_count", "vuln_count", "critical_count",
+        "package_count", "vuln_count", "critical_count", "worst_severity",
     }  # fmt: skip
     assert all(i["package_count"] > 0 for i in items)
+    assert all((i["worst_severity"] == "CRITICAL") == (i["critical_count"] > 0) for i in items)
+    assert items[0]["worst_severity"] == "MEDIUM"
+
+
+async def test_service_risks(client, auth):
+    risks = (await client.get("/services/1/risks", headers=auth)).json()["data"]
+    assert {"name": "mysql-connector-python", "version": "1.3.2", "licence": "GPL-3.0", "is_direct": True} in risks["licences"]
+    scores = [a["score"] for a in risks["abandoned"]]
+    assert scores == sorted(scores, reverse=True) and all(s >= 40 for s in scores)
+    assert (await client.get("/services/999/risks", headers=auth)).status_code == 404
+    assert (await client.get("/services/1/risks")).status_code == 401
 
 
 async def test_services_401(client):
@@ -122,8 +133,28 @@ async def test_vuln_list_default(client, auth):
     assert scores == sorted(scores, reverse=True)
     assert set(d["items"][0]) == {
         "vuln_id", "osv_id", "title", "severity", "cvss_score", "published_at",
-        "affected_packages", "affected_services", "has_fix",
+        "affected_packages", "affected_services", "has_fix", "hits", "services",
     }  # fmt: skip
+    assert d["severity_counts"] == {
+        "CRITICAL": 3, "HIGH": 3, "MEDIUM": 3, "LOW": 2, "UNSCORED": 0,
+    }  # fmt: skip
+    for i in d["items"]:
+        assert len({h["name"] for h in i["hits"]}) == i["affected_packages"]
+        assert len(i["services"]) == i["affected_services"]
+
+
+async def test_vuln_list_by_service_and_package(client, auth):
+    async def get(**params):
+        return (await client.get("/vulnerabilities", params=params, headers=auth)).json()["data"]
+
+    one = await get(service=1)
+    assert one["total"] == 4 and all(1 in [s["service_id"] for s in i["services"]] for i in one["items"])
+    werkzeug = await get(q="werkzeug")
+    assert werkzeug["total"] >= 1
+    assert all("werkzeug" in [h["name"] for h in i["hits"]] for i in werkzeug["items"])
+    # the counts describe the search, whichever severity is picked
+    assert (await get(severity="HIGH"))["severity_counts"] == (await get())["severity_counts"]
+    assert (await get(severity="UNSCORED"))["total"] == 0
 
 
 async def test_vuln_list_filters_and_pagination(client, auth):

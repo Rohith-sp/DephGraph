@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { clearGitHubToken } from "@/lib/github-user";
 import { bad, run, type Result } from "@/lib/run";
 import { createClient } from "@/lib/supabase/server";
-import type { ActionStatus, CreatedToken, PlanAction, RemediationPlan } from "@/lib/types";
+import type { ActionStatus, Advisory, CreatedToken, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
 
 export async function signOut() {
   await (await createClient()).auth.signOut();
@@ -80,4 +80,21 @@ export async function createToken(serviceId: number, name: string): Promise<Resu
 export async function revokeToken(serviceId: number, tokenId: number) {
   if (!Number.isInteger(serviceId) || !Number.isInteger(tokenId)) return bad;
   return mutate<unknown>(`/services/${serviceId}/tokens/${tokenId}`, "DELETE");
+}
+
+export async function deleteService(serviceId: number) {
+  if (!Number.isInteger(serviceId)) return bad;
+  return mutate<unknown>(`/services/${serviceId}`, "DELETE");
+}
+
+/** Asks OSV.dev again about every package of the service. */
+export async function rescan(serviceId: number): Promise<Result<ScanResult>> {
+  if (!Number.isInteger(serviceId)) return bad;
+  return mutate<ScanResult>(`/ingest/scan/${serviceId}`, "POST");
+}
+
+/** One advisory with its full text, which is too long to send with the list. */
+export async function readAdvisory(vulnId: number): Promise<Result<Advisory>> {
+  if (!Number.isInteger(vulnId)) return bad;
+  return run(() => api<Advisory>(`/vulnerabilities/${vulnId}`));
 }

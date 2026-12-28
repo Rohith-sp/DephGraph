@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { clickToUrl } from "./helpers";
 import fs from "node:fs";
 import path from "node:path";
 import { apiData, apiPost, TOKEN } from "./api";
@@ -38,24 +37,12 @@ test("ingested packages appear in the service graph", async ({ page, request }) 
   const graph = await apiData<Graph>(request, `/services/${SERVICE}/graph`);
   expect(graph.nodes.map((n) => n.name)).toEqual(expect.arrayContaining(["flask", "werkzeug", "jinja2", "requests"]));
   await page.goto(`/services/${SERVICE}`);
-  await expect(page.locator(".react-flow__node")).toHaveCount(graph.nodes.length);
-  await expect(page.locator(".react-flow__node").filter({ hasText: "werkzeug" })).toBeVisible();
+  await expect(page.locator("[data-package]")).toHaveCount(graph.nodes.length);
+  await expect(page.locator("[data-package]").filter({ hasText: "werkzeug" })).toBeVisible();
 });
 
 test("ingested advisories show up on /vulnerabilities", async ({ page }) => {
   expect(totalAfter).toBeGreaterThan(totalBefore);
   await page.goto("/vulnerabilities");
-  await expect(page.getByText(new RegExp(`\\(${totalAfter} total\\)`))).toBeVisible();
-});
-
-test("pagination moves between pages and the page lives in the URL", async ({ page }) => {
-  test.skip(totalAfter <= 50, "needs more than one page of advisories");
-  await page.goto("/vulnerabilities");
-  await expect(page.getByText(/Page 1 of/)).toBeVisible();
-  await clickToUrl(page, page.getByRole("link", { name: "Next" }), /page=2/);
-  await expect(page.getByText(/Page 2 of/)).toBeVisible();
-  await page.reload();
-  await expect(page.getByText(/Page 2 of/)).toBeVisible();
-  await clickToUrl(page, page.getByRole("link", { name: "Previous" }), /page=1/);
-  await expect(page.getByText(/Page 1 of/)).toBeVisible();
+  await expect(page.getByRole("button", { name: `All ${totalAfter}`, exact: true })).toBeVisible();
 });

@@ -9,8 +9,8 @@ from sqlalchemy import text
 from app.auth import CurrentMember, get_current_user
 from app.database import DbSession
 from app.models.mongo import osv_advisories
-from app.schemas.analysis import BlastRadiusOut, VulnDetail, VulnOut
-from app.schemas.common import BigId, Envelope, Page, Pagination, ok
+from app.schemas.analysis import BlastRadiusOut, SeverityCounts, VulnDetail, VulnPage
+from app.schemas.common import BigId, Envelope, Pagination, ok
 from app.services.blast_radius import get_blast_radius
 from app.services.cache import cached_json
 from app.services.queries import LATEST, MY_SERVICES, require_service, rows, team_params
@@ -24,7 +24,7 @@ LIKE_ESCAPES = str.maketrans({c: f"\\{c}" for c in "\\%_"})  # search text is li
 # is visible only if it has a hit, and its counts are within the caller's teams.
 MINE = f"""{LATEST},
 mine AS (
-  SELECT DISTINCT a.vuln_id, a.package_id, l.service_id
+  SELECT DISTINCT a.vuln_id, a.package_id, a.version_string, a.fixed_in, l.service_id
   FROM latest l
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
@@ -39,24 +39,40 @@ SELECT v.vuln_id, v.osv_id, v.title, v.severity, v.cvss_score, v.published_at,
     AS has_fix
 FROM vulnerability v
 """
+ROW_SELECT = SELECT.replace(
+    "FROM vulnerability v",
+    """, (SELECT json_agg(json_build_object('name', h.name, 'ecosystem', h.ecosystem, 'version', h.version_string,
+                                       'fixed_in', h.fixed_in) ORDER BY h.name, h.version_string)
+     FROM (SELECT DISTINCT p.name, p.ecosystem, m.version_string, m.fixed_in FROM mine m
+           JOIN package p ON p.package_id = m.package_id WHERE m.vuln_id = v.vuln_id) h) AS hits,
+  (SELECT json_agg(json_build_object('service_id', s.service_id, 'name', s.name) ORDER BY s.name)
+     FROM service s WHERE s.service_id IN
+       (SELECT m.service_id FROM mine m WHERE m.vuln_id = v.vuln_id)) AS services
+FROM vulnerability v""",
+)
+BAND = "coalesce(nullif(v.severity, 'NONE'), 'UNSCORED')"
+SEVERITY = f"AND (CAST(:severity AS TEXT) IS NULL OR {BAND} = CAST(:severity AS TEXT))"
 FILTERS = """
-WHERE EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id)
-  AND (CAST(:severity AS TEXT) IS NULL OR v.severity = CAST(:severity AS TEXT))
-  AND (CAST(:q AS TEXT) IS NULL OR v.osv_id ILIKE CAST(:q AS TEXT) OR v.title ILIKE CAST(:q AS TEXT))
+WHERE EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id
+              AND (CAST(:service AS BIGINT) IS NULL OR m.service_id = CAST(:service AS BIGINT)))
+  AND (CAST(:q AS TEXT) IS NULL OR v.osv_id ILIKE CAST(:q AS TEXT) OR v.title ILIKE CAST(:q AS TEXT)
+       OR EXISTS (SELECT 1 FROM mine m JOIN package p ON p.package_id = m.package_id
+                  WHERE m.vuln_id = v.vuln_id AND p.name ILIKE CAST(:q AS TEXT)))
   AND (CAST(:ecosystem AS TEXT) IS NULL OR EXISTS (
         SELECT 1 FROM affects a JOIN package p ON p.package_id = a.package_id
         WHERE a.vuln_id = v.vuln_id AND p.ecosystem = CAST(:ecosystem AS TEXT)))
 """
 
 
-@router.get("/vulnerabilities", response_model=Envelope[Page[VulnOut]])
+@router.get("/vulnerabilities", response_model=Envelope[VulnPage])
 async def list_vulnerabilities(
     request: Request,
     session: DbSession,
     member: CurrentMember,
     page: Annotated[Pagination, Depends()],
-    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW"] | None = None,
+    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNSCORED"] | None = None,
     ecosystem: Literal["npm", "pypi", "cargo", "go"] | None = None,
+    service: Annotated[int | None, Query(ge=1, le=2**63 - 1)] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     sort: Literal["cvss_score", "published_at"] = "cvss_score",
     order: Literal["asc", "desc"] = "desc",
@@ -66,26 +82,31 @@ async def list_vulnerabilities(
             text(f"""
             WITH {MINE}
             SELECT (SELECT coalesce(json_agg(i), '[]'::json)::text FROM (
-                      {SELECT} {FILTERS}
+                      {ROW_SELECT} {FILTERS} {SEVERITY}
                       ORDER BY {SORT_COLUMNS[sort]} {order.upper()} NULLS LAST, v.vuln_id
                       LIMIT :limit OFFSET :offset) i) AS items,
-                   (SELECT COUNT(*) FROM vulnerability v {FILTERS}) AS total
+                   (SELECT coalesce(json_object_agg(band, n), '{{}}'::json)::text FROM (
+                      SELECT {BAND} AS band, COUNT(*) AS n FROM vulnerability v {FILTERS}
+                      GROUP BY 1) c) AS counts
             """),
             {
                 "severity": severity,
                 "ecosystem": ecosystem,
+                "service": service,
                 "q": f"%{q.translate(LIKE_ESCAPES)}%" if q else None,
                 "limit": page.page_size,
                 "offset": page.offset,
                 **team_params(member),
             },
         )
-        items, total = found.one()
+        items, raw = found.one()
+        counts = {**SeverityCounts().model_dump(), **json.loads(raw)}
+        total = counts[severity] if severity else sum(counts.values())
         return (
-            f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size}}}'
+            f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size},"severity_counts":{json.dumps(counts)}}}'
         )
 
-    return await cached_json(request, build, member)
+    return await cached_json(request, build, member, ver="v2:")  # v1 lacks `hits`
 
 
 @router.get("/vulnerabilities/{vuln_id}", response_model=Envelope[VulnDetail])

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import BigBodyId
+from app.schemas.common import BigBodyId, Page
 
 Severity = Literal["CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE"]  # vulnerability.severity CHECK
 ActionStatus = Literal["PENDING", "DONE", "SKIPPED"]
@@ -20,11 +20,14 @@ class ServiceOut(BaseModel):
     package_count: int
     vuln_count: int
     critical_count: int
+    worst_severity: Severity | None  # None: nothing open, or nothing scored
 
 
 class GraphService(BaseModel):
     service_id: int
     name: str
+    team_name: str
+    language: str | None
 
 
 class GraphNode(BaseModel):
@@ -37,6 +40,8 @@ class GraphNode(BaseModel):
     depth: int
     vuln_count: int
     max_cvss: float | None
+    fixed_in: str | None  # version that fixes its worst vulnerability
+    running: bool | None  # seen loaded in production; None: no collector reported on it
 
 
 class GraphEdge(BaseModel):
@@ -59,6 +64,24 @@ class PrunableOut(BaseModel):
     version: str
     exec_count: int
     deploy_seq: int
+
+
+class LicenceRisk(BaseModel):
+    name: str
+    version: str
+    licence: str
+    is_direct: bool
+
+
+class AbandonedPackage(BaseModel):
+    name: str
+    version: str
+    score: int  # 0 to 100, see v_abandonment
+
+
+class RisksOut(BaseModel):
+    licences: list[LicenceRisk]
+    abandoned: list[AbandonedPackage]
 
 
 class VulnRef(BaseModel):
@@ -96,6 +119,23 @@ class VulnOut(BaseModel):
     affected_packages: int
     affected_services: int
     has_fix: bool
+
+
+class VulnHit(BaseModel):
+    name: str
+    ecosystem: str
+    version: str
+    fixed_in: str | None
+
+
+class VulnService(BaseModel):
+    service_id: int
+    name: str
+
+
+class VulnRow(VulnOut):
+    hits: list[VulnHit]  # the caller's package versions it affects
+    services: list[VulnService]
 
 
 class AffectedOut(BaseModel):
@@ -157,6 +197,11 @@ class SeverityCounts(BaseModel):
     HIGH: int = 0
     MEDIUM: int = 0
     LOW: int = 0
+    UNSCORED: int = 0
+
+
+class VulnPage(Page[VulnRow]):
+    severity_counts: SeverityCounts  # of the same search with any severity
 
 
 class StatsOut(BaseModel):

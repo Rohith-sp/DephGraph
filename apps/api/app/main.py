@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 import httpx
 import structlog
@@ -20,6 +21,7 @@ from app.observability import (
 )
 from app.routers import (
     alerts,
+    batch,
     clusters,
     health,
     ingest,
@@ -43,8 +45,12 @@ log = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     log.info("startup", environment=settings.environment)
-    await ensure_indexes()
+    # Not awaited: the indexes nearly always exist, and the first visitor is waiting for this start.
+    indexes = asyncio.create_task(ensure_indexes())
     yield
+    indexes.cancel()
+    with suppress(asyncio.CancelledError):
+        await indexes
     await pr_gate_engine.close_groq()
     await close_all()
 
@@ -97,5 +103,6 @@ for r in (
     runtime,
     alerts,
     teams,
+    batch,
 ):
     app.include_router(r.router)

@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { hydrated } from "./helpers";
 
-test("the sidebar is reachable by keyboard with a visible focus ring", async ({ page }) => {
+test("the navbar is reachable by keyboard with a visible focus ring", async ({ page }) => {
   await page.goto("/overview");
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
 
+  await page.keyboard.press("Tab"); // the wordmark, which leads home too
   for (const name of ["Overview", "Services", "Vulnerabilities", "Remediation", "Clusters", "Settings"]) {
     await page.keyboard.press("Tab");
     const link = nav.getByRole("link", { name });
@@ -22,7 +23,7 @@ test("the sidebar is reachable by keyboard with a visible focus ring", async ({ 
 
 test("filters are operable without a mouse", async ({ page }) => {
   await page.goto("/vulnerabilities");
-  await (await hydrated(page.getByLabel("Severity"))).focus();
-  await page.keyboard.press("ArrowDown"); // All -> Critical
+  await (await hydrated(page.getByRole("button", { name: /^Critical/ }).first())).focus();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/severity=CRITICAL/);
 });

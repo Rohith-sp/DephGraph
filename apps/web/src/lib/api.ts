@@ -32,33 +32,86 @@ interface Envelope<T> {
   error: string | null;
 }
 
-export async function api<T>(
-  path: string,
-  init: { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown } = {},
-): Promise<T> {
-  const jwt = await token();
-  let res: Response;
+interface Init {
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  body?: unknown;
+}
+
+type Reply = { status: number; body: unknown };
+
+async function send(jwt: string | undefined, path: string, init: Init, timeout?: number): Promise<Reply> {
   try {
-    res = await fetch(`${baseUrl()}${path}`, {
+    const res = await fetch(`${baseUrl()}${path}`, {
       method: init.method ?? "GET",
       cache: "no-store",
-      // Writes may import a whole repository; the platform limit bounds those.
-      signal: (init.method ?? "GET") === "GET" ? AbortSignal.timeout(READ_TIMEOUT) : undefined,
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined,
       headers: {
         ...(jwt ? { Authorization: `Bearer ${jwt}` } : {}),
         ...(init.body ? { "Content-Type": "application/json" } : {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
+    return { status: res.status, body: await res.json().catch(() => null) };
   } catch {
     throw new ApiError("API unreachable", 503);
   }
-  const env = (await res.json().catch(() => null)) as Envelope<T> | null;
-  if (!res.ok || !env || env.error !== null || env.data === null) {
-    throw new ApiError(env?.error ?? `API error ${res.status}`, res.status);
+}
+
+function unwrap<T>({ status, body }: Reply): T {
+  const env = body as Envelope<T> | null;
+  if (status >= 400 || !env || env.error !== null || env.data === null) {
+    throw new ApiError(env?.error ?? `API error ${status}`, status);
   }
   return env.data;
 }
+
+type Waiting = { path: string; resolve: (r: Reply) => void; reject: (e: unknown) => void };
+const queues = new Map<string | undefined, Waiting[]>(); // per token: callers never share a request
+const MAX_BATCH = 10; // POST /batch accepts this many
+
+async function flush(jwt: string | undefined, waiting: Waiting[]) {
+  const alone = (w: Waiting) => send(jwt, w.path, {}, READ_TIMEOUT).then(w.resolve, w.reject);
+  if (waiting.length === 1) return alone(waiting[0]);
+  try {
+    const reply = await send(jwt, "/batch", { method: "POST", body: { paths: waiting.map((w) => w.path) } }, READ_TIMEOUT);
+    // An API deployed before /batch existed: the two projects deploy separately.
+    if (reply.status === 404) return void waiting.forEach(alone);
+    const items = unwrap<Reply[]>(reply);
+    waiting.forEach((w, i) => w.resolve(items[i]));
+  } catch (e) {
+    waiting.forEach((w) => w.reject(e));
+  }
+}
+
+/** Reads made at about the same time travel in one request: separate ones can each wait for their own
+ *  API instance to start. */
+function read(jwt: string | undefined, path: string): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    let queue = queues.get(jwt);
+    if (!queue) {
+      const fresh: Waiting[] = [];
+      queue = fresh;
+      queues.set(jwt, fresh);
+      setTimeout(() => {
+        queues.delete(jwt);
+        for (let i = 0; i < fresh.length; i += MAX_BATCH) void flush(jwt, fresh.slice(i, i + MAX_BATCH));
+      }, 2);
+    }
+    queue.push({ path, resolve, reject });
+  });
+}
+
+export async function api<T>(path: string, init: Init = {}): Promise<T> {
+  const jwt = await token();
+  // Writes may import a whole repository, so only reads have a time limit.
+  return unwrap<T>(await ((init.method ?? "GET") === "GET" ? read(jwt, path) : send(jwt, path, init)));
+}
+
+/** Starts an idle API while the visitor is still on a public page. Fire and forget. */
+export const wakeApi = () => fetch(`${baseUrl()}/health`, { cache: "no-store" }).then(
+  () => undefined,
+  () => undefined,
+);
 
 // One /me call per request, shared by the layout (empty state) and the pages that list teams.
 export const getMe = cache(() => api<Me>("/me"));

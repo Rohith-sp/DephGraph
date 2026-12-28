@@ -11,7 +11,7 @@ WEB_SRC = Path(__file__).resolve().parents[2] / "web" / "src" / "lib"
 
 
 def test_web_ecosystems_match_backend():
-    src = (WEB_SRC / "severity.ts").read_text()
+    src = (WEB_SRC / "vuln-query.ts").read_text()
     web = set(re.search(r"ECOSYSTEMS = \[(.*?)\]", src).group(1).replace('"', "").split(", "))
     assert web == set(OSV_ECOSYSTEM)
 

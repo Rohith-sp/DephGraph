@@ -35,7 +35,8 @@ SELECT json_build_object(
     'CRITICAL', (SELECT COUNT(*) FROM open_vuln WHERE severity = 'CRITICAL'),
     'HIGH', (SELECT COUNT(*) FROM open_vuln WHERE severity = 'HIGH'),
     'MEDIUM', (SELECT COUNT(*) FROM open_vuln WHERE severity = 'MEDIUM'),
-    'LOW', (SELECT COUNT(*) FROM open_vuln WHERE severity = 'LOW'))
+    'LOW', (SELECT COUNT(*) FROM open_vuln WHERE severity = 'LOW'),
+    'UNSCORED', (SELECT COUNT(*) FROM open_vuln WHERE severity IS NULL OR severity = 'NONE'))
   )::text
 """
 
@@ -46,4 +47,4 @@ async def overview(request: Request, session: DbSession, member: CurrentMember) 
         params = {"sid": None, **team_params(member)}
         return str((await session.execute(text(OVERVIEW_SQL), params)).scalar_one())
 
-    return await cached_json(request, build, member)
+    return await cached_json(request, build, member, ver="v2:")  # v1 lacks UNSCORED

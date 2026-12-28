@@ -2,154 +2,117 @@ import { headers } from "next/headers";
 import { getAlerts } from "@/components/settings/alert-actions";
 import { AlertSettings } from "@/components/settings/AlertSettings";
 import { CreateTeam, InviteForm, MemberControls, RemoveInvite } from "@/components/settings/Forms";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
+import { tab } from "@/components/ui/tabs";
 import { api, authDisabled, getMe } from "@/lib/api";
-import type { MeTeam, TeamInvite, TeamMember } from "@/lib/types";
+import type { TeamInvite, TeamMember } from "@/lib/types";
 
-async function TeamCard({ team, signIn }: { team: MeTeam; signIn: string }) {
-  const admin = team.role === "admin";
-  const [members, invites, alerts] = await Promise.all([
-    api<TeamMember[]>(`/teams/${team.team_id}/members`),
-    admin ? api<TeamInvite[]>(`/teams/${team.team_id}/invites`) : Promise.resolve([]),
-    admin ? getAlerts(team.team_id) : Promise.resolve(null),
-  ]);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>
-          {team.name} <span className="text-fg3">({team.role})</span>
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Table>
-          <caption className="sr-only">Members of {team.name}</caption>
-          <THead>
-            <TR>
-              <TH>Member</TH>
-              <TH>Role</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {members.map((m) => (
-              <TR key={m.user_id}>
-                <TD className="text-xs">{m.email ?? <span className="font-mono">{m.user_id}</span>}</TD>
-                <TD>
-                  {admin ? <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} /> : m.role}
-                </TD>
-              </TR>
-            ))}
-          </TBody>
-        </Table>
-        {admin && (
-          <>
-            {invites.length > 0 && (
-              <Table>
-                <caption className="sr-only">Pending invites of {team.name}</caption>
-                <THead>
-                  <TR>
-                    <TH>Pending invite</TH>
-                    <TH>Role</TH>
-                    <TH>Expires</TH>
-                    <TH />
-                  </TR>
-                </THead>
-                <TBody>
-                  {invites.map((i) => (
-                    <TR key={i.email}>
-                      <TD>{i.email}</TD>
-                      <TD className="text-fg2">{i.role}</TD>
-                      <TD className="text-fg2">{i.expires_at.slice(0, 10)}</TD>
-                      <TD>
-                        <RemoveInvite teamId={team.team_id} email={i.email} />
-                      </TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-            <InviteForm teamId={team.team_id} />
-            <p className="text-fg2">
-              No email is sent. Ask them to sign in at {signIn} with that address and they join automatically.
-            </p>
-          </>
-        )}
-        {alerts && (
-          <div className="space-y-2">
-            <h3 className="font-medium">GitHub issue alerts</h3>
-            <AlertSettings teamId={team.team_id} initial={alerts} />
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+const roleName = (r: string) => r[0].toUpperCase() + r.slice(1);
+const panel = "rounded-xl border border-[#d5deed] px-[22px] py-5";
+const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-[11px]";
 
-export default async function SettingsPage() {
-  const me = await getMe();
-  const h = await headers();
-  const signIn = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost"}/login`;
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ team_id?: string }> }) {
+  const [me, { team_id }, h] = await Promise.all([getMe(), searchParams, headers()]);
+  const team = me.teams.find((t) => t.team_id === Number(team_id)) ?? me.teams[0];
+  const admin = team?.role === "admin";
+  const [members, invites, alerts] = team
+    ? await Promise.all([
+        api<TeamMember[]>(`/teams/${team.team_id}/members`),
+        admin ? api<TeamInvite[]>(`/teams/${team.team_id}/invites`) : [],
+        admin ? getAlerts(team.team_id) : null,
+      ])
+    : [[], [], null];
   return (
     <>
-      <h1>Settings</h1>
-      <div className="grid gap-6 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle>Connection</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-[8rem_1fr]">
-            {me.org_admin && (
-              <>
-                <dt className="text-fg2">API URL</dt>
-                <dd className="break-all font-mono text-xs">
-                  {process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured"}
-                </dd>
-              </>
-            )}
-            <dt className="text-fg2">Auth</dt>
-            <dd>{authDisabled() ? "Disabled (dev mode, shared dev token)" : "Supabase"}</dd>
-          </dl>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Your teams</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <caption className="sr-only">Your teams</caption>
-            <THead>
-              <TR>
-                <TH>Team</TH>
-                <TH>Role</TH>
-              </TR>
-            </THead>
-            <TBody>
-              {me.teams.map((t) => (
-                <TR key={t.team_id}>
-                  <TD>{t.name}</TD>
-                  <TD className="text-fg2">{t.role}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1>Settings</h1>
+        {me.teams.length > 1 && (
+          <nav aria-label="Team" className="flex flex-wrap gap-1.5">
+            {/* Plain links: Next 15.5 sometimes fetches a same-page query change and never shows it. */}
+            {me.teams.map((t) => (
+              <a key={t.team_id} href={`/settings?team_id=${t.team_id}`} aria-current={t === team ? "true" : undefined} className={tab(t === team)}>
+                {t.name}
+              </a>
+            ))}
+          </nav>
+        )}
       </div>
-      {me.teams.map((t) => (
-        <TeamCard key={t.team_id} team={t} signIn={signIn} />
-      ))}
-      {me.org_admin && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Create a team</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <CreateTeam />
-          </CardContent>
-        </Card>
-      )}
+      <div className="mt-[26px] grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+        {team && (
+          <section aria-labelledby="team-h" className={panel}>
+            <h2 id="team-h" className="mb-2.5">
+              {team.name} team <span className="font-normal text-fg2">({team.role})</span>
+            </h2>
+            <ul aria-label={`Members of ${team.name}`}>
+              {members.map((m) => (
+                <li key={m.user_id} className={row}>
+                  <span className="min-w-0 break-all">
+                    {m.email ?? <span className="font-mono text-sm">{m.user_id}</span>}
+                    {m.user_id === me.user_id && <span className="text-fg2"> (you)</span>}
+                  </span>
+                  {admin ? (
+                    <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} />
+                  ) : (
+                    <span className="text-fg2">{roleName(m.role)}</span>
+                  )}
+                </li>
+              ))}
+              {invites.map((i) => (
+                <li key={i.email} className={row}>
+                  <span className="min-w-0 break-all">
+                    {i.email}
+                    <span className="block text-xs text-fg2">
+                      Invited as {i.role}, until {i.expires_at.slice(0, 10)}
+                    </span>
+                  </span>
+                  <RemoveInvite teamId={team.team_id} email={i.email} />
+                </li>
+              ))}
+            </ul>
+            {admin && (
+              <div className="mt-[18px] space-y-2.5">
+                <InviteForm teamId={team.team_id} />
+                <p className="text-xs text-fg2">
+                  No email is sent. Ask them to sign in at {h.get("host") ?? "this site"} with that address and they join
+                  automatically.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+        <div className={`${panel} space-y-7`}>
+          {alerts && team && (
+            <section aria-labelledby="alerts-h">
+              <h2 id="alerts-h" className="mb-2.5">
+                GitHub issue alerts
+              </h2>
+              <AlertSettings key={team.team_id} teamId={team.team_id} initial={alerts} />
+            </section>
+          )}
+          {me.org_admin && (
+            <section aria-labelledby="create-h">
+              <h2 id="create-h" className="mb-2.5">
+                Create a team
+              </h2>
+              <CreateTeam />
+            </section>
+          )}
+          <section aria-labelledby="conn-h">
+            <h2 id="conn-h" className="mb-2.5">
+              Connection
+            </h2>
+            <p className={row}>
+              <span>API</span>
+              <span className="min-w-0 break-all text-fg2">
+                {me.org_admin ? (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured") : "Connected"}
+              </span>
+            </p>
+            <p className={row}>
+              <span>Sign-in</span>
+              <span className="text-fg2">{authDisabled() ? "Off (dev mode, shared token)" : "GitHub or email, through Supabase"}</span>
+            </p>
+          </section>
+        </div>
+      </div>
     </>
   );
 }

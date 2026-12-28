@@ -1,8 +1,16 @@
 import Link from "next/link";
+import { after } from "next/server";
+import { Footer } from "@/components/landing/Footer";
+import { Mascot } from "@/components/mascot/Mascot";
+import { MascotFace } from "@/components/mascot/MascotFace";
 import { ProductShot } from "@/components/landing/ProductShot";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { wakeApi } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+// Rendered per visit, so that each one can wake the API before the visitor signs in.
+export const dynamic = "force-dynamic";
 
 const wrap = "mx-auto max-w-[1280px] px-5 sm:px-10";
 const heading = "text-[32px] font-semibold leading-[1.08] tracking-[-0.04em] text-balance sm:text-[42px]";
@@ -52,16 +60,22 @@ function Feature({ title, text, children }: { title: string; text: string; child
 }
 
 export default function LandingPage() {
+  after(wakeApi);
   return (
     <>
-      <div className="bg-gradient-to-b from-[#cfe0ff] via-[#edf3ff] via-70% to-bg">
-        <header className={cn(wrap, "flex h-[84px] items-center justify-between")}>
-          <span className="text-[22px] font-semibold tracking-[-0.035em]">DephGraph</span>
+      <header className="sticky top-0 z-30 bg-[#cfe0ff]">
+        <div className={cn(wrap, "flex h-[72px] items-center justify-between")}>
+          <Link href="/" className="mascot-host flex items-center gap-2 text-[22px] font-semibold tracking-[-0.035em]">
+            <MascotFace size={40} />
+            DephGraph
+          </Link>
           <Link href="/login" className="py-2.5 text-[17px] font-medium underline-offset-4 hover:underline">
             Sign in
           </Link>
-        </header>
-        <main className={cn(wrap, "grid items-center gap-12 pb-10 pt-5 lg:grid-cols-[1fr_1.08fr] lg:gap-6 lg:pt-0")}>
+        </div>
+      </header>
+      <div className="bg-gradient-to-b from-[#cfe0ff] via-[#edf3ff] via-70% to-bg">
+        <main className={cn(wrap, "grid items-center gap-12 pb-10 pt-6 lg:grid-cols-[1fr_1.08fr] lg:gap-6")}>
           <div>
             <h1 className="text-[44px] leading-none tracking-[-0.045em] text-balance sm:text-[64px] xl:text-[78px]">
               Find the risk you didn’t install
@@ -69,7 +83,17 @@ export default function LandingPage() {
             <p className="mb-8 mt-6 max-w-[23em] text-xl leading-normal text-fg2">
               One package brings in dozens more. DephGraph finds the vulnerable ones and shows you what to upgrade.
             </p>
-            <Scan />
+            <div className="flex items-end gap-7">
+              <Scan />
+              <Mascot
+                size={120}
+                lines={[
+                  "Hi, I’m Dex. Press me again.",
+                  "You install one package. This many come along.",
+                  "I open the box and check every one.",
+                ]}
+              />
+            </div>
           </div>
           <div role="img" aria-label="DephGraph listing the vulnerable packages of a service, and how uuid 1.2.2 arrived through handlebars and axios">
             <ProductShot />
@@ -77,7 +101,7 @@ export default function LandingPage() {
         </main>
       </div>
 
-      <section aria-label="What it does" className={cn(wrap, "grid gap-12 py-16 md:grid-cols-3 lg:gap-16 lg:py-20")}>
+      <section id="what-it-does" aria-label="What it does" className={cn(wrap, "scroll-mt-16 grid gap-12 py-16 md:grid-cols-3 lg:gap-16 lg:py-20")}>
         <Feature title="Trace it" text="See the exact path from a vulnerable package to your service.">
           <div className={cn(mini, "items-center")}>
             <span className={cn(chip, "bg-card")}>handlebars</span>
@@ -112,7 +136,7 @@ export default function LandingPage() {
         </Feature>
       </section>
 
-      <section className="bg-raised">
+      <section id="lockfiles" className="scroll-mt-[72px] bg-raised">
         <div className={cn(wrap, "grid items-center gap-8 py-14 md:grid-cols-2 md:gap-16 lg:py-20")}>
           <div>
             <h2 className={heading}>Works with the lockfile you already have</h2>
@@ -131,7 +155,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className={cn(wrap, "py-16 lg:py-24")}>
+      <section id="clean-up" className={cn(wrap, "scroll-mt-16 py-16 lg:py-24")}>
         <h2 className={heading}>It also finds what you can clean up</h2>
         <dl className="mt-8">
           {CLEANUP.map((c) => (
@@ -149,7 +173,7 @@ export default function LandingPage() {
           <Scan className="bg-card text-fg hover:bg-raised" />
         </div>
       </section>
-      <footer className={cn(wrap, "py-7 text-xs text-fg2")}>Shown with sample data.</footer>
+      <Footer />
     </>
   );
 }

@@ -4,7 +4,6 @@ import time
 import uuid
 from typing import Any
 
-import sentry_sdk
 import structlog
 from fastapi import Request, Response
 from fastapi.responses import JSONResponse
@@ -54,6 +53,8 @@ def scrub_event(event: Any, _hint: Any) -> Any:
 def configure_sentry() -> None:
     """Report unhandled errors to Sentry, only when SENTRY_DSN is set."""
     if settings.sentry_dsn:
+        import sentry_sdk  # slow to import, so only when it is used
+
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             environment=settings.environment,
