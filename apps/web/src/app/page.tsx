@@ -175,7 +175,7 @@ export default function LandingPage() {
         </dl>
       </section>
 
-      <section className="bg-accent text-on-accent">
+      <section className="bg-accent text-on-accent [&_a:focus-visible]:outline-white">
         <div className={cn(wrap, "flex flex-wrap items-center justify-between gap-6 py-12 lg:py-16")}>
           <h2 className={heading}>See what’s in your repositories</h2>
           <Scan className="bg-card text-fg hover:bg-raised" />

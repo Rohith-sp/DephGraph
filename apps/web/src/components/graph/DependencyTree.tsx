@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MascotArt } from "@/components/mascot/MascotArt";
-import { tab } from "@/components/ui/tabs";
+import { tab, tabRow } from "@/components/ui/tabs";
 import type { GraphNode, ServiceGraph } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -160,7 +160,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
   const flat = columns.length === 1;
   return (
     <div>
-      <div role="group" aria-label="Show" className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label="Show" className={tabRow}>
         {modes.map((m) => (
           <button
             key={m.id}
@@ -214,7 +214,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
                     data-vulnerable={bad || undefined}
                     aria-pressed={n.id === picked}
                     onClick={() => setPicked(n.id === picked ? null : n.id)}
-                    title={name(n)}
+                    title={n.description ? `${name(n)}: ${n.description}` : name(n)}
                     className={cn(
                       "h-[30px] w-fit max-w-[260px] truncate rounded-[5px] px-2 text-left text-sm font-medium transition-[opacity,background-color,color]",
                       on ? (bad ? "bg-crit text-white" : "bg-accent text-on-accent") : cn("hover:bg-raised", bad && "text-crit"),
@@ -235,6 +235,9 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
         <MascotArt size={56} className="hidden sm:block" mood={alarming ? "worried" : vulnerable.length ? "happy" : "cheer"} finds={alarming} lifted={alarming && !!picked} />
         <p aria-live="polite" className="min-h-[3em] max-w-[60em]">
           {sentence()}
+          {picked && tree.byId.get(picked)!.description && (
+            <span className="block break-words">What it does: {tree.byId.get(picked)!.description}</span>
+          )}
         </p>
       </div>
       {picked && tree.ways(picked).length > 1 && (

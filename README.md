@@ -160,7 +160,7 @@ Upstash Redis. GitHub Actions handles everything scheduled:
 | Workflow | Purpose |
 |---|---|
 | `ci.yml` | Backend tests with coverage gate, schema check, generated API types, collector tests, lint, typecheck, build, Playwright |
-| `cron.yml` | Daily OSV sync, weekly maintainer sync, keep-alive ping for the free-tier databases |
+| `cron.yml` | Daily OSV and maintainer syncs, keep-alive ping for the free-tier databases |
 | `cluster.yml` | Daily semantic clustering job (also dispatched on demand from the API) |
 | `retry.yml` | Retries failed PR-gate deliveries every 10 minutes |
 | `backup.yml` | Weekly encrypted PostgreSQL dump |

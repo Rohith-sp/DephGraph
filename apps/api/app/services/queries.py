@@ -67,6 +67,11 @@ def not_waived(vuln: str, service: str) -> str:
     )
 
 
+def short_description(column: str) -> str:
+    """SQL: registry text is untrusted, so one line, trimmed, at most 300 chars; NULL if blank."""
+    return f"nullif(btrim(left(btrim(regexp_replace({column}, '\\s+', ' ', 'g')), 300)), '')"
+
+
 def chunks(items: list[Any]) -> Iterator[list[Any]]:
     """asyncpg caps a statement at 32767 bind params; 1000 rows x <=6 columns stays far below."""
     for i in range(0, len(items), INSERT_CHUNK):
@@ -133,6 +138,7 @@ async def open_vuln_rows(session: AsyncSession, team_id: int) -> Rows:
         WITH {LATEST}
         SELECT s.service_id, s.name AS service_name, p.package_id, p.name AS package_name,
                p.ecosystem, a.version_string, v.vuln_id, v.osv_id, v.severity,
+               {short_description('p.description')} AS description,
                v.cvss_score, a.fixed_in, r.is_direct, s.repo_url
         FROM latest l
         JOIN service s ON s.service_id = l.service_id

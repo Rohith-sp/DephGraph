@@ -57,7 +57,7 @@ A webhook is a message GitHub sends when something happens. The web app checks i
 - **Push to the main branch:** the service is imported again if a manifest or lockfile in its folder changed.
 - **PR opened, updated or reopened:** the gate checks the packages the PR adds and posts a Check Run (a pass or fail line on the PR) named `DephGraph PR Gate`.
 - **Daily:** ask OSV again about every package in production, save today's risk counts for the chart, and update alerts.
-- **Weekly (Monday):** refresh maintainer data from the npm, PyPI and crates.io registries.
+- **Daily:** refresh maintainer data from the npm, PyPI and crates.io registries.
 - **Daily:** clustering groups packages that do similar jobs.
 - **About every 10 minutes:** retry webhooks that failed, then update alerts. GitHub may start scheduled runs late.
 - **Alerts** (if a team turns them on): open a GitHub issue for a serious vulnerability, and close it once fixed.

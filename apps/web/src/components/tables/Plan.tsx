@@ -38,7 +38,7 @@ function FixPrs({ step }: { step: RemediationStep }) {
     <div className="order-last col-span-full flex flex-wrap gap-2">
       {targets.map((t) =>
         opened.has(key(t.service_id)) ? (
-          <a key={t.service_id} href={opened.get(key(t.service_id))} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
+          <a key={t.service_id} href={opened.get(key(t.service_id))} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
             View pull request for {t.name}
           </a>
         ) : (
@@ -107,6 +107,11 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
             >
               <div className="min-w-0">
                 <p className={cn("break-words font-semibold", isDone && "text-fg2 line-through")}>Upgrade {step.package}</p>
+                {step.description && (
+                  <p title={step.description} className="line-clamp-1 break-words text-xs text-fg2">
+                    {step.description}
+                  </p>
+                )}
                 <p className="break-words text-xs text-fg2">
                   {step.from_version} to {step.to_version}
                   {step.to_version_vulns.length > 0 ? ` (still has ${step.to_version_vulns.join(", ")})` : !step.to_version_checked && " (not checked)"}, clears {step.new_coverage} {step.new_coverage === 1 ? "finding" : "findings"} in{" "}

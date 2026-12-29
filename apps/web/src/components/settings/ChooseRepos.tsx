@@ -33,7 +33,7 @@ export function ChooseRepos({ href }: { href: string }) {
           setOpened(true);
           setAway(true);
         }}
-        className={buttonVariants({ variant: "outline" })}
+        className={buttonVariants({ variant: "outline", size: "sm" })}
       >
         Choose repositories on GitHub
         <span className="sr-only"> (opens a new tab)</span>

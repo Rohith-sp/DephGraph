@@ -9,11 +9,12 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import cache
-from app.services.queries import Rows, latest_seq, not_waived, rows
+from app.services.queries import Rows, latest_seq, not_waived, rows, short_description
 
 NODES_SQL = f"""
         SELECT rt.package_id, p.name, p.ecosystem, rt.version_string AS version, rt.depth,
                rt.is_direct,
+               {short_description("p.description")} AS description,
                (SELECT count(*) FROM affects a WHERE (a.package_id, a.version_string)
                   = (rt.package_id, rt.version_string)
                   AND {not_waived("a.vuln_id", ":s")}) AS vuln_count,

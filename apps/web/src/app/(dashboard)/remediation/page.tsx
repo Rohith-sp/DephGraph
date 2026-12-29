@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Mascot } from "@/components/mascot/Mascot";
 import { Plan } from "@/components/tables/Plan";
-import { tab } from "@/components/ui/tabs";
+import { tab, tabRow } from "@/components/ui/tabs";
 import { api, getMe } from "@/lib/api";
 import { FINDING, planKey, planTotal } from "@/lib/plan";
 import type { RemediationStep, StatsOverview } from "@/lib/types";
@@ -28,7 +28,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
         title="Remediation"
         actions={
           teams.length > 0 && (
-            <nav aria-label="Team" className="flex flex-wrap gap-1.5">
+            <nav aria-label="Team" className={tabRow}>
               {teams.map((t) => (
                 <Link key={t.team_id} href={`/remediation?team_id=${t.team_id}`} aria-current={t.team_id === teamId ? "true" : undefined} className={tab(t.team_id === teamId)}>
                   {t.name}

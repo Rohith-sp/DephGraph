@@ -19,6 +19,7 @@ from app.services.queries import (
     not_waived,
     require_service,
     rows,
+    short_description,
     team_params,
 )
 
@@ -49,9 +50,11 @@ FROM vulnerability v
 """
 ROW_SELECT = SELECT.replace(
     "FROM vulnerability v",
-    """, (SELECT json_agg(json_build_object('name', h.name, 'ecosystem', h.ecosystem, 'version', h.version_string,
-                                       'fixed_in', h.fixed_in) ORDER BY h.name, h.version_string)
-     FROM (SELECT DISTINCT p.name, p.ecosystem, m.version_string, m.fixed_in FROM mine m
+    f""", (SELECT json_agg(json_build_object('name', h.name, 'ecosystem', h.ecosystem, 'version', h.version_string,
+                                       'fixed_in', h.fixed_in,
+       'description', h.description) ORDER BY h.name, h.version_string)
+     FROM (SELECT DISTINCT p.name, p.ecosystem, m.version_string, m.fixed_in,
+          {short_description('p.description')} AS description FROM mine m
            JOIN package p ON p.package_id = m.package_id WHERE m.vuln_id = v.vuln_id) h) AS hits,
   (SELECT json_agg(json_build_object('service_id', s.service_id, 'name', s.name) ORDER BY s.name)
      FROM service s WHERE s.service_id IN
@@ -112,7 +115,7 @@ async def list_vulnerabilities(
         total = counts[severity] if severity else sum(counts.values())
         return f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size},"severity_counts":{json.dumps(counts)}}}'
 
-    return await cached_json(request, build, member, ver="v2:")  # v1 lacks `hits`
+    return await cached_json(request, build, member, ver="v3:")  # v2 lacks package descriptions
 
 
 @router.get("/vulnerabilities/{vuln_id}", response_model=Envelope[VulnDetail])
@@ -125,7 +128,9 @@ async def get_vulnerability(
         "(SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id)) "
         "SELECT base.*, (SELECT coalesce(json_agg(json_build_object('package_id', p.package_id, "
         "'name', p.name, 'ecosystem', p.ecosystem, 'version', a.version_string, "
-        "'fixed_in', a.fixed_in) ORDER BY p.name, a.version_string), '[]'::json)::text "
+        "'fixed_in', a.fixed_in, "
+        f"'description', {short_description('p.description')}) "
+        "ORDER BY p.name, a.version_string), '[]'::json)::text "
         "FROM (SELECT DISTINCT package_id, version_string, fixed_in FROM mine "
         "WHERE mine.vuln_id = base.vuln_id) a JOIN package p ON p.package_id = a.package_id) "
         "AS affected FROM base",

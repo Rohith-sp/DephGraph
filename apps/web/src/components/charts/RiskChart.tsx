@@ -126,7 +126,7 @@ export function RiskChart({ points }: { points: RiskPoint[] }) {
         )}
       </div>
       <details className="mt-2 text-sm text-fg2">
-        <summary className="w-fit cursor-pointer underline-offset-[3px] hover:underline">Show as a table</summary>
+        <summary className="w-fit cursor-pointer py-2 underline-offset-[3px] hover:underline">Show as a table</summary>
         <div tabIndex={0} role="region" aria-label="Open findings per day" className="mt-2 max-h-56 overflow-y-auto">
           <table className="tabular-nums">
             <thead>

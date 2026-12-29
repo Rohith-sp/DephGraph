@@ -37,6 +37,7 @@ class GraphNode(BaseModel):
     ecosystem: str
     version: str
     is_direct: bool
+    description: str | None
     depth: int
     vuln_count: int
     max_cvss: float | None
@@ -126,6 +127,7 @@ class VulnHit(BaseModel):
     ecosystem: str
     version: str
     fixed_in: str | None
+    description: str | None
 
 
 class VulnService(BaseModel):
@@ -144,6 +146,7 @@ class AffectedOut(BaseModel):
     ecosystem: str
     version: str
     fixed_in: str | None
+    description: str | None
 
 
 class VulnDetail(VulnOut):
@@ -163,6 +166,7 @@ class PlanStep(BaseModel):
     package: str
     package_id: int
     ecosystem: str
+    description: str | None
     from_version: str
     to_version: str
     to_version_checked: bool  # False: OSV did not answer about `to_version`

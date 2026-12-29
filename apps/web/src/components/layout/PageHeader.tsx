@@ -20,8 +20,8 @@ export function PageHeader({
         {description && <p className="mt-2 max-w-[75ch] text-fg2">{description}</p>}
       </div>
       {actions && (
-        // h1 line is 42px at sm+, an h-9 button is 36px: 3px centres it. The crumb adds 20px of text plus 8px of margin.
-        <div className={cn("flex flex-wrap items-center gap-2 sm:self-start sm:justify-end", crumb ? "sm:mt-[31px]" : "sm:mt-[3px]")}>{actions}</div>
+        // h1 line is 42px at sm+, a small button is 40px: 1px centres it. The crumb adds 20px of text plus 8px of margin.
+        <div className={cn("flex flex-wrap items-center gap-2 max-sm:[&>*]:grow sm:self-start sm:justify-end", crumb ? "sm:mt-[29px]" : "sm:mt-px")}>{actions}</div>
       )}
     </div>
   );

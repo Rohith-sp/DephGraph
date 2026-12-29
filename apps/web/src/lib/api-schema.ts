@@ -803,6 +803,8 @@ export interface components {
         };
         /** AffectedOut */
         AffectedOut: {
+            /** Description */
+            description: string | null;
             /** Ecosystem */
             ecosystem: string;
             /** Fixed In */
@@ -1162,6 +1164,8 @@ export interface components {
         GraphNode: {
             /** Depth */
             depth: number;
+            /** Description */
+            description: string | null;
             /** Ecosystem */
             ecosystem: string;
             /** Fixed In */
@@ -1392,6 +1396,8 @@ export interface components {
             action_status: ("PENDING" | "DONE" | "SKIPPED") | null;
             /** Cumulative Coverage Pct */
             cumulative_coverage_pct: number;
+            /** Description */
+            description: string | null;
             /** Ecosystem */
             ecosystem: string;
             /** From Version */
@@ -1788,6 +1794,8 @@ export interface components {
         };
         /** VulnHit */
         VulnHit: {
+            /** Description */
+            description: string | null;
             /** Ecosystem */
             ecosystem: string;
             /** Fixed In */

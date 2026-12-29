@@ -18,7 +18,7 @@ export async function Account() {
       </span>
       {!authDisabled() && (
         <form action={signOut}>
-          <Button variant="ghost" type="submit" className="whitespace-nowrap px-3 hover:bg-card/50">
+          <Button variant="ghost" type="submit" className="h-10 whitespace-nowrap px-3 hover:bg-card/50">
             Sign out
           </Button>
         </form>

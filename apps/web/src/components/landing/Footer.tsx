@@ -32,7 +32,7 @@ const link = "inline-block py-1.5 text-white/75 underline-offset-4 transition-co
 
 export function Footer() {
   return (
-    <footer className="bg-fg text-white">
+    <footer className="bg-fg text-white [&_a:focus-visible]:outline-white">
       <div className="mx-auto grid max-w-[1280px] gap-x-10 gap-y-10 px-5 py-14 sm:grid-cols-3 sm:px-10 lg:grid-cols-[1.6fr_1fr_1fr_1fr]">
         <div className="sm:col-span-3 lg:col-span-1">
           <Link href="/" className="mascot-host inline-flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.035em]">

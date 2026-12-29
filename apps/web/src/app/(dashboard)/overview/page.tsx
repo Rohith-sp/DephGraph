@@ -55,7 +55,7 @@ function Banner({
           {title}
         </h2>
         <p className="mb-5 mt-1.5">{text}</p>
-        <Link href={action.href} className={cn(buttonVariants(), "bg-card text-fg hover:bg-raised")}>
+        <Link href={action.href} className={cn(buttonVariants(), "bg-card text-fg hover:bg-raised focus-visible:outline-white")}>
           {action.label}
         </Link>
       </div>

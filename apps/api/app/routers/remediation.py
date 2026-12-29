@@ -85,6 +85,7 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "package": rs[0]["package_name"],
                 "package_id": s["package"],
                 "ecosystem": rs[0]["ecosystem"],
+                "description": rs[0]["description"],
                 "from_version": ", ".join(
                     sorted(
                         {r["version_string"] for r in rs},
@@ -147,7 +148,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v5:", keep=lambda: complete)
+    return await cached_json(request, build, member, ver="v6:", keep=lambda: complete)
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)

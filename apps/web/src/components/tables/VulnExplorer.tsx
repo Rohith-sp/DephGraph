@@ -9,7 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SeverityBadge } from "@/components/ui/severity-badge";
-import { tab } from "@/components/ui/tabs";
+import { tab, tabRow } from "@/components/ui/tabs";
 import { bandOf, SEVERITIES, severityName } from "@/lib/severity";
 import type { Advisory, Vulnerability, VulnerabilityPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -58,10 +58,17 @@ function FullText({ id }: { id: number }) {
 function Detail({ vuln }: { vuln: Vulnerability }) {
   const fixes = [...new Map(vuln.hits.map((h) => [`${h.name} ${h.fixed_in}`, h])).values()];
   const severalPackages = new Set(vuln.hits.map((h) => h.name)).size > 1;
+  const described = [...new Map(vuln.hits.filter((h) => h.description).map((h) => [`${h.ecosystem} ${h.name}`, h])).values()];
   return (
     <>
       <SeverityBadge severity={bandOf(vuln.severity)} score={vuln.cvss_score} />
       <h2 className="mb-1 mt-3 break-words text-[22px]">{packages(vuln)}</h2>
+      {described.map((h) => (
+        <p key={`${h.ecosystem} ${h.name}`} className="mb-1 break-words text-sm text-fg2">
+          {severalPackages && `${h.name}: `}
+          {h.description}
+        </p>
+      ))}
       <p>{vuln.title ?? vuln.osv_id}</p>
       <dl className="mt-[18px] grid gap-3 [&_dd]:break-words [&_dt]:text-xs [&_dt]:text-fg2">
         <div>
@@ -208,7 +215,7 @@ export function VulnExplorer({ data, complete, services }: Props) {
           ))}
         </Select>
         <div className="col-span-full flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Severity" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label="Severity" className={cn(tabRow, "max-sm:w-full")}>
           {[undefined, ...SEVERITIES.filter((s) => s !== "UNSCORED" || counts[s])].map((s) => (
             <button
               key={s ?? "all"}
@@ -222,7 +229,7 @@ export function VulnExplorer({ data, complete, services }: Props) {
           ))}
         </div>
         {rows.length > 0 && (
-          <a href={vulnHref({ ...query, page: 1 }).replace("/vulnerabilities", "/vulnerabilities/export")} download className="underline underline-offset-[3px] hover:text-accent">
+          <a href={vulnHref({ ...query, page: 1 }).replace("/vulnerabilities", "/vulnerabilities/export")} download className={cn(buttonVariants({ variant: "outline", size: "sm" }), "max-sm:w-full")}>
             Download CSV
           </a>
         )}
@@ -277,7 +284,7 @@ export function VulnExplorer({ data, complete, services }: Props) {
               })}
             </ul>
             {rows.length > shown.length && (
-              <Button variant="outline" className="mt-3.5" onClick={() => setAll(true)}>
+              <Button variant="outline" size="sm" className="mt-3.5 max-sm:w-full" onClick={() => setAll(true)}>
                 Show all {rows.length}
               </Button>
             )}

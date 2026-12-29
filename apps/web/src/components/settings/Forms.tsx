@@ -42,7 +42,7 @@ export function CreateTeam() {
   const { pending, act } = useAction();
   return (
     <form
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -50,7 +50,7 @@ export function CreateTeam() {
         act(() => createTeam(name, slugify(name)), "Team created", () => form.reset());
       }}
     >
-      <label className="flex max-w-sm min-w-[14rem] flex-1 flex-col gap-1.5 text-sm text-fg2">
+      <label className="flex flex-col sm:max-w-sm sm:min-w-[14rem] sm:flex-1 gap-1.5 text-sm text-fg2">
         Team name
         <Input name="name" required maxLength={120} className="w-full" />
       </label>
@@ -65,7 +65,7 @@ export function InviteForm({ teamId }: { teamId: number }) {
   const { pending, act } = useAction();
   return (
     <form
-      className="flex flex-col items-start gap-3 md:flex-row md:items-end"
+      className="flex flex-col gap-3 md:flex-row md:items-end"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -81,7 +81,7 @@ export function InviteForm({ teamId }: { teamId: number }) {
       </label>
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Role
-        <Select name="role" defaultValue="member" className="w-32">
+        <Select name="role" defaultValue="member" className="md:w-32">
           <option value="member">Member</option>
           <option value="admin">Admin</option>
         </Select>
@@ -180,7 +180,7 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
   const { pending, act } = useAction();
   return (
     <form
-      className="flex flex-wrap items-end gap-3"
+      className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -198,7 +198,7 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
     >
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Team
-        <Select name="team" className="w-48">
+        <Select name="team" className="sm:w-48">
           {teams.map((t) => (
             <option key={t.team_id} value={t.team_id}>
               {t.name}
@@ -208,15 +208,15 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
       </label>
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         GitHub repository URL
-        <Input name="repo" required placeholder="https://github.com/owner/repo" className="w-80 max-w-full" />
+        <Input name="repo" required placeholder="https://github.com/owner/repo" className="sm:w-80" />
       </label>
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Directory (monorepo)
-        <Input name="root" placeholder="optional, e.g. apps/api" className="w-48" />
+        <Input name="root" placeholder="optional, e.g. apps/api" className="sm:w-48" />
       </label>
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Name
-        <Input name="name" placeholder="optional" className="w-40" />
+        <Input name="name" placeholder="optional" className="sm:w-40" />
       </label>
       <Button type="submit" disabled={pending}>
         Add service
@@ -236,7 +236,7 @@ export function TokenForm({ serviceId }: { serviceId: number }) {
   return (
     <div className="space-y-3">
       <form
-        className="flex flex-wrap items-end gap-3"
+        className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
         onSubmit={(e) => {
           e.preventDefault();
           const form = e.currentTarget;
@@ -251,7 +251,7 @@ export function TokenForm({ serviceId }: { serviceId: number }) {
           );
         }}
       >
-        <label className="flex min-w-[14rem] flex-1 flex-col gap-1.5 text-sm text-fg2">
+        <label className="flex flex-col sm:min-w-[14rem] sm:flex-1 gap-1.5 text-sm text-fg2">
           Token name
           <Input name="name" required maxLength={80} placeholder="e.g. production collector" className="w-full" />
         </label>

@@ -142,7 +142,7 @@ async def service_graph(
             f'"truncated":{json.dumps(truncated)}}}'
         )
 
-    return await cached_json(request, build, member, ver="v4:")  # v3 lacks the derived language
+    return await cached_json(request, build, member, ver="v5:")  # v4 lacks package descriptions
 
 
 @router.get("/{service_id}/prunable", response_model=Envelope[list[PrunableOut]])

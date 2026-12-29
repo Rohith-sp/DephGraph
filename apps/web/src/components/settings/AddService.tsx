@@ -52,8 +52,8 @@ export async function AddService({ teams, services }: { teams: MeTeam[]; service
           <p className="text-fg2">No repositories are shared with DephGraph yet. Choose some on GitHub and they show up here.</p>
         ))}
       <details open={list.status !== "ok"}>
-        <summary className="w-fit cursor-pointer font-medium">Paste a link instead</summary>
-        <div className="mt-4">
+        <summary className="w-fit cursor-pointer py-2 font-medium">Paste a link instead</summary>
+        <div className="mt-2">
           <AddServiceForm teams={teams} />
         </div>
       </details>

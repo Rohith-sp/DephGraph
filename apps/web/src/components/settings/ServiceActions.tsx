@@ -39,16 +39,16 @@ export function ServiceActions({ serviceId, name, admin }: { serviceId: number; 
       </div>
     );
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       {pending && <MascotBusy>Checking every package…</MascotBusy>}
       <Button size="sm" variant="outline" disabled={pending} onClick={check}>
         {pending ? "Checking…" : "Check again now"}
       </Button>
       {admin && (
-        <Button size="sm" variant="outline" className="text-crit hover:text-crit" disabled={pending} onClick={() => setAsking(true)}>
+        <Button size="sm" variant="danger" disabled={pending} onClick={() => setAsking(true)}>
           Remove service
         </Button>
       )}
-    </div>
+    </>
   );
 }

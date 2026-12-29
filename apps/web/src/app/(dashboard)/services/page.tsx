@@ -26,7 +26,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
         actions={
           adminTeams.length > 0 &&
           services.length > 0 && (
-            <Link href={adding ? "/services" : "/services?add"} scroll={false} className={buttonVariants({ size: "sm" })}>
+            <Link href={adding ? "/services" : "/services?add"} scroll={false} className={buttonVariants({ size: "sm", variant: adding ? "outline" : "default" })}>
               {adding ? "Close" : "Add service"}
             </Link>
           )

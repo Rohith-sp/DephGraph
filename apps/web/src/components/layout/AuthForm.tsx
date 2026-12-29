@@ -65,7 +65,7 @@ export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mod
       <h1>{TITLE[mode]}</h1>
       {entry && (
         <>
-          <GitHubButton next={next} size="lg" className="w-full">
+          <GitHubButton next={next} className="w-full">
             Continue with GitHub
           </GitHubButton>
           <div className="flex items-center gap-3 text-xs text-fg2 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
@@ -108,11 +108,11 @@ export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mod
             {info}
           </p>
         )}
-        <Button type="submit" variant={entry ? "outline" : "default"} className="h-11 w-full" disabled={busy}>
+        <Button type="submit" variant={entry ? "outline" : "default"} className="w-full" disabled={busy}>
           {SUBMIT[mode]}
         </Button>
         {mode === "login" && (
-          <div className="flex justify-between gap-4">
+          <div className="flex justify-between gap-4 [&>*]:inline-flex [&>*]:min-h-10 [&>*]:items-center">
             <button
               type="button"
               className={link}

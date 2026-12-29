@@ -171,7 +171,7 @@ Repo > Settings > Secrets and variables > Actions. Workflows skip with a notice 
 
 | Workflow | Schedule (UTC) | Does |
 |---|---|---|
-| `cron.yml` | daily 02:23 / Mondays 03:41 | `POST /internal/osv-sync` / `/internal/maintainers-sync` with `X-Cron-Secret`; also runnable by hand |
+| `cron.yml` | daily 02:23 / daily 03:41 | `POST /internal/osv-sync` / `/internal/maintainers-sync` with `X-Cron-Secret`; also runnable by hand |
 | `cron.yml` (second step) | with every run above | `POST /internal/keepalive`: a query on each of Postgres, Atlas and Redis, `503` naming the one that is down |
 | `retry.yml` | every 10 minutes | `POST /internal/pr-gate/retry`, see section 5. Roughly 4,300 minutes a month: free on a public repo, over the 2,000 free minutes on a private one (lower the cron there) |
 | `cluster.yml` | daily 03:17 + on dispatch | runs `python -m app.jobs.cluster` (CPU torch, model cached) on a free 4 vCPU runner; one run at a time |

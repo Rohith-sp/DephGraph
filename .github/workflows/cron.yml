@@ -5,7 +5,7 @@ name: Cron
 on:
   schedule:
     - cron: "23 2 * * *" # osv-sync, daily
-    - cron: "41 3 * * 1" # maintainers-sync, weekly (Monday)
+    - cron: "41 3 * * *" # maintainers-sync, daily: new imports get their descriptions
   workflow_dispatch:
     inputs:
       job:
@@ -25,7 +25,7 @@ jobs:
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
       INTERNAL_CRON_SECRET: ${{ secrets.INTERNAL_CRON_SECRET }}
       FORK: ${{ github.event.repository.fork }}
-      ENDPOINT: ${{ github.event.schedule == '41 3 * * 1' && 'maintainers-sync' || inputs.job || 'osv-sync' }}
+      ENDPOINT: ${{ github.event.schedule == '41 3 * * *' && 'maintainers-sync' || inputs.job || 'osv-sync' }}
     steps:
       - run: |
           if [ -z "$API_BASE_URL" ] || [ -z "$INTERNAL_CRON_SECRET" ]; then

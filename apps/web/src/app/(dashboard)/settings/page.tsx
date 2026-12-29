@@ -3,8 +3,9 @@ import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AlertSettings } from "@/components/settings/AlertSettings";
 import { CreateTeam, InviteForm, MemberControls, RemoveInvite } from "@/components/settings/Forms";
-import { tab } from "@/components/ui/tabs";
+import { tab, tabRow } from "@/components/ui/tabs";
 import { api, authDisabled, getMe } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import type { AlertSettings as Alerts, TeamInvite, TeamMember } from "@/lib/types";
 
 const roleName = (r: string) => r[0].toUpperCase() + r.slice(1);
@@ -42,7 +43,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {me.teams.length > 1 && (
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <span className="text-sm text-fg2">Team</span>
-          <nav aria-label="Team" className="flex flex-wrap gap-1.5">
+          <nav aria-label="Team" className={cn(tabRow, "max-sm:flex-1")}>
             {me.teams.map((t) => (
               <Link key={t.team_id} href={`/settings?team_id=${t.team_id}`} aria-current={t === team ? "true" : undefined} className={tab(t === team)}>
                 {t.name}

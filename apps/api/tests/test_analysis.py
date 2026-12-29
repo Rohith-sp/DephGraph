@@ -223,7 +223,7 @@ async def test_vuln_detail(client, auth):
     assert r.status_code == 200 and d["osv_id"] == "GHSA-seed-0001"
     assert d["summary"] == "S" and d["details"] == "D"
     assert d["affected"] and set(d["affected"][0]) == {
-        "package_id", "name", "ecosystem", "version", "fixed_in",
+        "package_id", "name", "ecosystem", "version", "fixed_in", "description",
     }  # fmt: skip
     nomongo = (await client.get("/vulnerabilities/2", headers=auth)).json()["data"]
     assert nomongo["summary"] is None
@@ -252,7 +252,7 @@ async def test_plan_get(client, auth):
         "step", "package", "package_id", "ecosystem", "from_version", "to_version",
         "to_version_checked", "to_version_vulns",
         "vulns_fixed", "services_affected", "new_coverage", "cumulative_coverage_pct",
-        "targets", "plan_id", "action_seq", "action_status", "total_findings",
+        "targets", "plan_id", "action_seq", "action_status", "total_findings", "description",
     }  # fmt: skip
     share = steps[0]["new_coverage"] * 100 / steps[0]["total_findings"]
     assert round(share, 2) == pcts[0]
@@ -377,3 +377,40 @@ async def test_language_is_derived_from_the_packages(client, auth, reseed):
     assert await languages(1) == {"JavaScript, Python"}
     await run("DELETE FROM deployment WHERE service_id = 1")
     assert await languages(1) == {None}  # never scanned
+
+
+# ---- package descriptions -----------------------------------------------------------------
+
+
+async def describe_all(raw: str) -> None:
+    async with SessionLocal() as s:
+        await s.execute(text("UPDATE package SET description = :d"), {"d": raw})
+        await s.commit()
+
+
+RAW = "  Does\r\n\n things.\t" + "x" * 400
+SHOWN = ("Does things. " + "x" * 400)[:300]
+
+
+async def test_graph_descriptions(client, auth, reseed):
+    await describe_all(" \n\t ")  # blank reads as no description
+    nodes = (await client.get("/services/1/graph", headers=auth)).json()["data"]["nodes"]
+    assert nodes and all(n["description"] is None for n in nodes)
+    await describe_all(RAW)
+    await cache.bump(catalog=True)
+    nodes = (await client.get("/services/1/graph", headers=auth)).json()["data"]["nodes"]
+    assert {n["description"] for n in nodes} == {SHOWN}
+
+
+async def test_vuln_descriptions(client, auth, reseed):
+    await describe_all(RAW)
+    items = (await client.get("/vulnerabilities", headers=auth)).json()["data"]["items"]
+    assert {h["description"] for i in items for h in i["hits"]} == {SHOWN}
+    detail = (await client.get("/vulnerabilities/1", headers=auth)).json()["data"]
+    assert {a["description"] for a in detail["affected"]} == {SHOWN}
+
+
+async def test_plan_descriptions(client, auth, reseed):
+    await describe_all(RAW)
+    steps = (await client.get("/remediation/plan/1", headers=auth)).json()["data"]
+    assert steps and {s["description"] for s in steps} == {SHOWN}

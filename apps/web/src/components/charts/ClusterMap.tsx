@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { tab } from "@/components/ui/tabs";
+import { tab, tabRow } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import type { Cluster, ClusterMember, ClusterRedundancy } from "@/lib/types";
 
@@ -38,7 +38,7 @@ export function ClusterMap({ clusters, redundancy }: { clusters: Cluster[]; redu
   const y = scale(points.map((p) => p.y), H);
   return (
     <>
-      <div role="group" aria-label="Groups" className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label="Groups" className={tabRow}>
         {clusters.map((c) => (
           <button key={c.cluster_id} type="button" aria-pressed={c.cluster_id === active} title={c.keywords.join(", ")} className={tab(c.cluster_id === active)} onClick={() => setPicked(c.cluster_id)}>
             {c.label.split(" / ").slice(0, 2).map((w, i) => (i ? w : title(w))).join(" / ")} ({c.member_count})
