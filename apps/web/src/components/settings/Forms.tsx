@@ -116,11 +116,13 @@ export function MemberControls({
   userId,
   role,
   label,
+  self,
 }: {
   teamId: number;
   userId: string;
   role: string;
   label: string;
+  self: boolean;
 }) {
   const { pending, act } = useAction();
   return (
@@ -134,17 +136,19 @@ export function MemberControls({
         <option value="member">Member</option>
         <option value="admin">Admin</option>
       </Select>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-label={`Remove ${label}`}
-        disabled={pending}
-        onClick={() => {
-          if (confirm(`Remove ${label} from the team?`)) act(() => removeMember(teamId, userId), "Member removed");
-        }}
-      >
-        Remove
-      </Button>
+      {!self && (
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label={`Remove ${label}`}
+          disabled={pending}
+          onClick={() => {
+            if (confirm(`Remove ${label} from the team?`)) act(() => removeMember(teamId, userId), "Member removed");
+          }}
+        >
+          Remove
+        </Button>
+      )}
     </div>
   );
 }

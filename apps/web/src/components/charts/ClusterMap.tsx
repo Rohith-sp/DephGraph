@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { tab } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import type { Cluster, ClusterMember, ClusterRedundancy } from "@/lib/types";
 
 const W = 560;
@@ -44,10 +45,9 @@ export function ClusterMap({ clusters, redundancy }: { clusters: Cluster[]; redu
           </button>
         ))}
       </div>
-      <div className="mt-[18px] grid gap-x-12 gap-y-8 lg:grid-cols-2">
-        <div className="self-start rounded-xl border border-[#d5deed] px-[22px] py-5">
-          {points.length > 0 ? (
-            <>
+      <div className={cn("mt-[18px] grid gap-x-12 gap-y-8", points.length > 0 && "lg:grid-cols-2")}>
+        {points.length > 0 ? (
+          <div className="self-start rounded-xl border border-[#d5deed] px-[22px] py-5">
               <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Map of packages grouped by what they do" className="w-full">
                 {points
                   .sort((a, b) => Number(a.cluster === active) - Number(b.cluster === active))
@@ -71,22 +71,19 @@ export function ClusterMap({ clusters, redundancy }: { clusters: Cluster[]; redu
                 Each dot is a package. Dots close together do similar jobs; the axes have no units. Dark dots are the group you
                 picked. Press a dot to pick its group.
               </p>
-            </>
-          ) : (
-            <p className="text-fg2">
-              {clusters.some((c) => !c.embeddings_available)
-                ? "The map is unavailable: the embedding store could not be reached."
-                : "The map appears after the next grouping run."}
-            </p>
-          )}
-        </div>
+          </div>
+        ) : (
+          clusters.some((c) => !c.embeddings_available) && (
+            <p className="text-fg2">The map is unavailable: the embedding store could not be reached.</p>
+          )
+        )}
         <section aria-labelledby="group-h">
           <h2 id="group-h">
             {title(group.label)}: {group.member_count} packages
           </h2>
           {group.keywords.length > 0 && <p className="mt-1.5 text-fg2">Common words: {group.keywords.join(", ")}</p>}
           <p className="mb-4 mt-1.5">{group.members.map((m) => m.name).join(", ")}</p>
-          <h3 className="mb-1.5 font-semibold">Services using two or more of these</h3>
+          <h3 className="mb-1.5 font-semibold">Services using two or more of these (pick one and drop the rest)</h3>
           <ul aria-label="Services using two or more of these">
             {duplicates.map((r) => (
               <li key={r.service_id} className="grid gap-x-4 border-t border-line py-[11px] sm:grid-cols-[minmax(0,12em)_1fr]">

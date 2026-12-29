@@ -18,7 +18,11 @@ const ECOSYSTEM_NAMES: Record<(typeof ECOSYSTEMS)[number], string> = { pypi: "Py
 
 const FIRST = 10; // rows before "Show all"
 
-const packages = (v: Vulnerability) => v.hits.map((h) => `${h.name} ${h.version}`).join(", ");
+const packages = (v: Vulnerability) => {
+  const byName = new Map<string, string[]>();
+  for (const h of v.hits) byName.set(h.name, [...(byName.get(h.name) ?? []), h.version]);
+  return Array.from(byName, ([name, versions]) => `${name} ${versions.join(", ")}`).join("; ");
+};
 
 /** The advisory's own description, fetched when asked for. Mount with a key per vulnerability. */
 function FullText({ id }: { id: number }) {
@@ -209,7 +213,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
           ))}
         </Select>
         <div role="group" aria-label="Severity" className="col-span-full flex flex-wrap gap-1.5">
-          {[undefined, ...SEVERITIES].map((s) => (
+          {[undefined, ...SEVERITIES.filter((s) => s !== "UNSCORED" || counts[s])].map((s) => (
             <button
               key={s ?? "all"}
               type="button"
@@ -241,7 +245,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                       onClick={() => setPicked(v.vuln_id)}
                       className={cn(
                         "grid w-full grid-cols-[5.4em_2.6em_minmax(0,1fr)] items-center gap-2.5 px-2 py-3 text-left transition-colors",
-                        on ? "bg-[#e3ecff]" : "hover:bg-[#f3f7ff]",
+                        on ? (picked === null ? "lg:bg-[#e3ecff]" : "bg-[#e3ecff]") : "hover:bg-[#f3f7ff]",
                       )}
                     >
                       <span>

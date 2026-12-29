@@ -50,7 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     {m.user_id === me.user_id && <span className="text-fg2"> (you)</span>}
                   </span>
                   {admin ? (
-                    <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} />
+                    <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} self={m.user_id === me.user_id} />
                   ) : (
                     <span className="text-fg2">{roleName(m.role)}</span>
                   )}
@@ -79,6 +79,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             )}
           </section>
         )}
+        {me.org_admin && (
+          <section aria-labelledby="create-h" className={panel}>
+            <h2 id="create-h" className="mb-2.5">
+              Create a team
+            </h2>
+            <CreateTeam />
+          </section>
+        )}
         <div className={`${panel} space-y-7`}>
           {alerts && team && (
             <section aria-labelledby="alerts-h">
@@ -86,14 +94,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 GitHub issue alerts
               </h2>
               <AlertSettings key={team.team_id} teamId={team.team_id} initial={alerts} />
-            </section>
-          )}
-          {me.org_admin && (
-            <section aria-labelledby="create-h">
-              <h2 id="create-h" className="mb-2.5">
-                Create a team
-              </h2>
-              <CreateTeam />
             </section>
           )}
           <section aria-labelledby="conn-h">

@@ -152,7 +152,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
     }
     if (active === "running") return running.length ? `${running.map(name).join(", ")}: vulnerable, and seen running in production.` : "No vulnerable package was seen running.";
     return columns.length > 1
-      ? "Left: packages you installed. To the right: packages that came with them. Red ones have a known vulnerability. Pick any package to see how it got in."
+      ? "Left: packages you installed. To the right: packages that came with them. Red ones have a known vulnerability. Pick any package to see how it got in. On a small screen, scroll the map sideways."
       : `${vulnerable.length ? "Red packages have a known vulnerability." : "None of these has a known vulnerability."} No indirect packages were found; a lockfile shows what each package brings with it.`;
   };
 

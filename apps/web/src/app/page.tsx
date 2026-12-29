@@ -44,7 +44,7 @@ const CLEANUP = [
 ];
 
 const Scan = ({ className }: { className?: string }) => (
-  <Link href="/login" className={cn(buttonVariants({ size: "lg" }), className)}>
+  <Link href="/login" className={cn(buttonVariants({ size: "lg" }), "whitespace-nowrap", className)}>
     Add a repository
   </Link>
 );
@@ -121,7 +121,7 @@ export default function LandingPage() {
           <div className={cn(mini, "flex-col justify-center gap-3")}>
             <div className="flex justify-between gap-3">
               <span className="font-medium">Upgrade webcore</span>
-              <span className="text-fg2">22 of 48 fixed</span>
+              <span className="text-fg2">clears 22 of 48</span>
             </div>
             <div className="h-3 rounded-full bg-accent/20">
               <div className="h-3 w-[46%] rounded-full bg-accent" />

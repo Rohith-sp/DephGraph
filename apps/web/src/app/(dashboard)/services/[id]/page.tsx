@@ -26,21 +26,19 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
     );
   return (
     <>
-      <p className="mb-2.5 mt-1.5 text-fg2">Check imports before you remove any of these.</p>
-      <ul className="max-h-[430px] overflow-y-auto pr-1">
+      <p className="mb-2.5 mt-1.5 text-fg2">
+        {rows.length} {rows.length === 1 ? "package" : "packages"}. Check imports before you remove any of these.
+      </p>
+      <ul className="max-h-[430px] overflow-y-auto pb-8 pr-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
         {rows.map((r) => (
           <li key={`${r.package_id}@${r.version}`} className={row}>
-            <span className="break-all">
+            <span className="break-words">
               {r.name} {r.version}
               <span className="block text-xs text-fg2">
-                {r.ecosystem}, never loaded in production deployment {r.deploy_seq}
+                {r.ecosystem}, not loaded in production{r.node?.vuln_count ? " · vulnerable" : ""}
               </span>
             </span>
-            {r.node?.vuln_count ? (
-              <span className="text-crit">Vulnerable</span>
-            ) : (
-              <span className="shrink-0 text-fg2">{r.node?.is_direct ? "Installed" : "Came along"}</span>
-            )}
+            <span className="shrink-0 text-fg2">{r.node?.is_direct ? "Installed" : "Came along"}</span>
           </li>
         ))}
       </ul>
@@ -55,14 +53,14 @@ function Upkeep({ risks }: { risks: ServiceRisks }) {
       {risks.licences.length + risks.abandoned.length === 0 ? (
         <p className={row}>Nothing to watch here.</p>
       ) : (
-        <ul className="max-h-[430px] overflow-y-auto pr-1">
+        <ul className="max-h-[430px] overflow-y-auto pb-8 pr-3 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
           {risks.licences.map((l) => (
             <li key={`l ${l.name}@${l.version}`} className={row}>
               <span className="break-all">
                 {l.name} {l.version}
                 <span className="block text-xs text-fg2">{l.is_direct ? "Installed" : "Came along"}</span>
               </span>
-              <Badge variant="medium">{l.licence}</Badge>
+              <Badge variant="unscored">{l.licence}</Badge>
             </li>
           ))}
           {risks.abandoned.map((a) => (
@@ -172,7 +170,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           <section aria-labelledby="tokens-h">
             <h2 id="tokens-h">Ingest tokens</h2>
             <p className="mb-2.5 mt-1.5 text-fg2">
-              Collectors and CI send data for service {service.service_id} with <code className="text-sm">Authorization: Bearer &lt;token&gt;</code>.
+              Collectors and CI send data for {service.name} with <code className="text-sm">Authorization: Bearer &lt;token&gt;</code>.
             </p>
             {tokens.length > 0 && (
               <ul aria-label="Ingest tokens" className="mb-4">

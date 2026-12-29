@@ -18,7 +18,7 @@ test("picking a team shows its plan, each step adding to the last", async ({ pag
   for (const [i, s] of steps.entries()) {
     fixed += s.new_coverage;
     await expect(upgrades(page).nth(i)).toContainText(`Upgrade ${s.package}`);
-    await expect(upgrades(page).nth(i)).toContainText(`${fixed} of `);
+    await expect(upgrades(page).nth(i)).toContainText(new RegExp(`${fixed} of \\d+ (after this step|fixed)`));
   }
 });
 

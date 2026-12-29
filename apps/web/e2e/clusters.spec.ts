@@ -20,7 +20,7 @@ test("every group can be picked; the map shows when coordinates exist", async ({
   } else if (clusters.some((c) => !c.embeddings_available)) {
     await expect(page.getByText("The map is unavailable")).toBeVisible();
   } else {
-    await expect(page.getByText("The map appears after")).toBeVisible();
+    await expect(page.getByRole("img", { name: "Map of packages grouped by what they do" })).toHaveCount(0);
   }
 });
 

@@ -42,11 +42,11 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
           <THead>
             <TR>
               <TH>Name</TH>
-              <TH>Team</TH>
-              <TH>Language</TH>
-              <TH className="text-right">Packages</TH>
+              <TH className="hidden md:table-cell">Team</TH>
+              <TH className="hidden md:table-cell">Language</TH>
+              <TH className="hidden text-right md:table-cell">Packages</TH>
               <TH className="text-right">Vulnerabilities</TH>
-              <TH className="text-right">Critical</TH>
+              <TH className="hidden text-right md:table-cell">Critical</TH>
               <TH>Worst</TH>
             </TR>
           </THead>
@@ -58,11 +58,11 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                     {s.name}
                   </Link>
                 </TD>
-                <TD>{s.team_name}</TD>
-                <TD>{languageName(s.language) ?? <span className="text-fg2">Unknown</span>}</TD>
-                <TD className="text-right">{s.package_count}</TD>
+                <TD className="hidden md:table-cell">{s.team_name}</TD>
+                <TD className="hidden md:table-cell">{languageName(s.language) ?? <span className="text-fg2">Unknown</span>}</TD>
+                <TD className="hidden text-right md:table-cell">{s.package_count}</TD>
                 <TD className="text-right">{s.vuln_count}</TD>
-                <TD className="text-right">{s.critical_count}</TD>
+                <TD className="hidden text-right md:table-cell">{s.critical_count}</TD>
                 <TD>
                   {s.package_count === 0 ? (
                     <span className="text-fg2">No packages</span>

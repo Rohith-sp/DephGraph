@@ -84,15 +84,15 @@ export function Plan({ teamId, steps, total }: { teamId: number; steps: Remediat
                 <div className="bg-accent" style={{ width: share(step.new_coverage) }} />
               </div>
               <span className="whitespace-nowrap tabular-nums">
-                {fixed} of {total} fixed
-                <span className="block text-xs text-fg2">{step.cumulative_coverage_pct.toFixed(1)}%</span>
+                {isDone ? `${fixed} of ${total} fixed` : `${fixed} of ${total} after this step`}
+                <span className="block text-xs text-fg2">{Math.round(step.cumulative_coverage_pct)}%</span>
               </span>
               {saved && (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={pending}
-                  className="justify-self-start md:justify-self-end"
+                  className="justify-self-start max-md:order-last md:justify-self-end"
                   aria-label={`${isDone ? "Undo" : "Mark done"}: upgrade ${step.package}`}
                   onClick={() => mark(saved, isDone ? "PENDING" : "DONE")}
                 >
