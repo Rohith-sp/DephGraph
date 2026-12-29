@@ -46,7 +46,12 @@ async def require_repo_write(
     if account is None:
         raise HTTPException(403, f"Connect GitHub first: we must check your access to {repo}")
     if not await github.user_can_write(client, repo, token, account):
-        raise HTTPException(403, f"Your GitHub account has no write access to {repo}")
+        raise HTTPException(
+            403,
+            f"Your GitHub account has no write access to {repo}. Ask the repository's owner to "
+            "add you as a collaborator with Write access (on GitHub: Settings, Collaborators), "
+            "then try again.",
+        )
 
 
 async def lock_admins(session: AsyncSession, member: Member, team_id: int) -> set[uuid.UUID]:
