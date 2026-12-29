@@ -36,7 +36,7 @@ function FixPrs({ step }: { step: RemediationStep }) {
             View pull request for {t.name}
           </a>
         ) : (
-          <Button key={t.service_id} size="sm" variant="outline" disabled={busy !== null} aria-label={`Open fix PR: ${step.package} in ${t.name}`} onClick={() => open(t.service_id)}>
+          <Button key={t.service_id} size="sm" variant="outline" disabled={busy !== null || step.to_version_vulns.length > 0} aria-label={`Open fix PR: ${step.package} in ${t.name}`} onClick={() => open(t.service_id)}>
             {busy === t.service_id ? "Opening…" : `Open fix PR in ${t.name}`}
           </Button>
         ),
@@ -69,7 +69,7 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
       // upgrade, never by position. If they do differ, the refreshed page replaces this list.
       setRows((prev) =>
         prev.map(({ step }) => {
-          const a = actions.find((x) => x.description?.startsWith(`Upgrade ${step.package} ${step.from_version} -> ${step.to_version} (fixes `));
+          const a = actions.find((x) => x.description?.startsWith(`Upgrade ${step.package} ${step.from_version} -> `));
           return { step, saved: a ? { plan: plan_id, seq: a.action_seq, status: a.status } : null };
         }),
       );
@@ -102,7 +102,8 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
               <div className="min-w-0">
                 <p className={cn("break-words font-semibold", isDone && "text-fg2 line-through")}>Upgrade {step.package}</p>
                 <p className="break-words text-xs text-fg2">
-                  {step.from_version} to {step.to_version}, clears {step.new_coverage} {step.new_coverage === 1 ? "finding" : "findings"} in{" "}
+                  {step.from_version} to {step.to_version}
+                  {step.to_version_vulns.length > 0 ? ` (still has ${step.to_version_vulns.join(", ")})` : !step.to_version_checked && " (not checked)"}, clears {step.new_coverage} {step.new_coverage === 1 ? "finding" : "findings"} in{" "}
                   {step.services_affected.map((s, j) => (
                     // The separator stays outside the span so the line can still break between names.
                     <Fragment key={s}>

@@ -104,10 +104,17 @@ BUMP = {"pypi": bump_requirements, "npm": bump_package_json}
 
 
 def _body(
-    package: str, version: str, vulns: list[str], locks: list[str], conflicts: list[str] | None
+    package: str,
+    version: str,
+    first: str,
+    vulns: list[str],
+    locks: list[str],
+    conflicts: list[str] | None,
 ) -> str:
     text = f"Raises `{package}` to `{version}`, the version that fixes:\n\n"
     text += "\n".join(f"- [{v}](https://osv.dev/vulnerability/{v})" for v in vulns)
+    if first != version:
+        text += f"\n\n(`{first}` fixes these but has known vulnerabilities of its own)"
     if locks:
         files = ", ".join(f"`{name}`" for name in locks)
         text += (
@@ -160,7 +167,7 @@ async def open_pr(
         # From the findings of the whole team, like the plan: both must name the same version.
         key = (ecosystem, package)
         targets = await upgrade.safe_targets(
-            {key: upgrade.first_fix(fixable)}, {key: {r["osv_id"] for r in found}}
+            {key: upgrade.first_fix(fixable)}, {key: {r["osv_id"] for r in found}}, fresh=True
         )
         target = targets[key]
         version = target.version
@@ -180,7 +187,16 @@ async def open_pr(
                 f"{', '.join(target.vulns[:3])}{more}",
             )
         return await _open(
-            client, repo, token, svc["root_path"], service_id, package, ecosystem, version, vulns
+            client,
+            repo,
+            token,
+            svc["root_path"],
+            service_id,
+            package,
+            ecosystem,
+            version,
+            vulns,
+            upgrade.first_fix(fixable),
         )
 
 
@@ -194,6 +210,7 @@ async def _open(
     ecosystem: str,
     version: str,
     vulns: list[str],
+    first: str,
 ) -> dict[str, Any]:
     base = f"{github.API}/repos/{repo}"
     auth = {**github.HEADERS, "Authorization": f"Bearer {token}"}
@@ -285,7 +302,7 @@ async def _open(
                 "title": title,
                 "head": branch,
                 "base": default,
-                "body": _body(package, version, vulns, locks, conflicts),
+                "body": _body(package, version, first, vulns, locks, conflicts),
             },
         )
     except (httpx.HTTPError, HTTPException):

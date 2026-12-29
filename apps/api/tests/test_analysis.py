@@ -250,6 +250,7 @@ async def test_plan_get(client, auth):
     assert news == sorted(news, reverse=True)  # greedy: never picks a smaller gain first
     assert set(steps[0]) == {
         "step", "package", "package_id", "ecosystem", "from_version", "to_version",
+        "to_version_checked", "to_version_vulns",
         "vulns_fixed", "services_affected", "new_coverage", "cumulative_coverage_pct",
         "targets", "plan_id", "action_seq", "action_status", "total_findings",
     }  # fmt: skip

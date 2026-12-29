@@ -95,7 +95,10 @@ async def bump(
 
 
 async def read_through(
-    name: str, build: Callable[[], Awaitable[str]], teams: Collection[int] = ()
+    name: str,
+    build: Callable[[], Awaitable[str]],
+    teams: Collection[int] = (),
+    keep: Callable[[], bool] = lambda: True,  # asked after `build`: False leaves it uncached
 ) -> tuple[str, bool]:
     """(value, was_cached) for `name` under the current generations of `teams` + catalogue."""
     redis = get_redis()
@@ -110,7 +113,7 @@ async def read_through(
         log.warning("cache_read_failed", error=str(e))
         key = None
     value = await build()
-    if key:
+    if key and keep():
         try:
             await redis.set(key, value, ex=TTL)
         except (RedisError, OSError) as e:
@@ -123,6 +126,7 @@ async def cached_json(
     build: Callable[[], Awaitable[str]],
     member: "Member | None",
     ver: str = "",
+    keep: Callable[[], bool] = lambda: True,
 ) -> Response:
     """Envelope response cached per caller teams + path + query; `build` returns the JSON of `data`.
 
@@ -140,5 +144,6 @@ async def cached_json(
         f"{ver}{scope}:{request.url.path}?{request.url.query}",
         envelope,
         member.team_ids if member else (),
+        keep,
     )
     return Response(body, media_type="application/json")

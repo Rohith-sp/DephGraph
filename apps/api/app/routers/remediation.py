@@ -6,6 +6,7 @@ from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentMember, Member, get_current_user
+from app.config import settings
 from app.database import DbSession
 from app.models.sql import RemediationAction, RemediationPlan
 from app.schemas.analysis import (
@@ -77,6 +78,7 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
             for r in by_pkg[s["package"]]
             if (r["service_id"], r["package_id"], r["vuln_id"]) in fixed
         ]
+        target = targets[(rs[0]["ecosystem"], rs[0]["package_name"])]
         plan.append(
             {
                 "step": s["step"],
@@ -86,7 +88,9 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "from_version": ", ".join(
                     sorted({r["version_string"] for r in rs}, key=version_key)
                 ),
-                "to_version": targets[(rs[0]["ecosystem"], rs[0]["package_name"])].version,
+                "to_version": target.version,
+                "to_version_checked": target.checked,
+                "to_version_vulns": list(target.vulns),
                 "vulns_fixed": sorted({r["osv_id"] for r in rs}),
                 "vuln_ids": sorted({r["vuln_id"] for r in rs}),
                 "services_affected": sorted({r["service_name"] for r in rs}),
@@ -103,10 +107,11 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
 
 
 async def saved_state(session: AsyncSession, team_id: int) -> dict[str, tuple[int, int, str]]:
-    """Upgrade -> (plan_id, action_seq, status) from the team's most recent saved plan.
+    """ "Upgrade {package} {from}" -> (plan_id, action_seq, status) from the team's most recent saved plan.
 
-    A saved action is identified by its description up to the vulnerability count: plan rows keep
-    no package id and action_seq is positional (it shifts whenever the greedy cover changes).
+    A saved action is identified by its description up to " -> ": plan rows keep no package id,
+    action_seq is positional (it shifts whenever the greedy cover changes) and the version to go
+    to changes with what OSV knows.
     """
     saved = await rows(
         session,
@@ -115,7 +120,7 @@ async def saved_state(session: AsyncSession, team_id: int) -> dict[str, tuple[in
         t=team_id,
     )
     return {
-        str(a["description"]).rsplit(" (fixes ", 1)[0]: (a["plan_id"], a["action_seq"], a["status"])
+        str(a["description"]).split(" -> ", 1)[0]: (a["plan_id"], a["action_seq"], a["status"])
         for a in saved
     }
 
@@ -124,17 +129,22 @@ async def saved_state(session: AsyncSession, team_id: int) -> dict[str, tuple[in
 async def get_plan(
     team_id: BigId, request: Request, session: DbSession, member: CurrentMember
 ) -> Response:
+    complete = True
+
     async def build() -> str:
+        nonlocal complete
         steps = await build_plan(session, team_id, member)
+        # an answer OSV could not check is not worth keeping: the next request asks again
+        complete = not settings.gate_live_lookup or all(s["to_version_checked"] for s in steps)
         saved = await saved_state(session, team_id)
         for s in steps:
             s["plan_id"], s["action_seq"], s["action_status"] = saved.get(
-                f"Upgrade {s['package']} {s['from_version']} -> {s['to_version']}",
+                f"Upgrade {s['package']} {s['from_version']}",
                 (None, None, None),
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v4:")  # v3 names versions that were not checked
+    return await cached_json(request, build, member, ver="v5:", keep=lambda: complete)
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)

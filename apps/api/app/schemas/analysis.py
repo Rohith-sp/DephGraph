@@ -165,6 +165,8 @@ class PlanStep(BaseModel):
     ecosystem: str
     from_version: str
     to_version: str
+    to_version_checked: bool  # False: OSV did not answer about `to_version`
+    to_version_vulns: list[str]  # advisories `to_version` still has; a fix PR is refused then
     vulns_fixed: list[str]
     services_affected: list[str]
     targets: list[PlanTarget]

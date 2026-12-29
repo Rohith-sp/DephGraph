@@ -11,7 +11,7 @@ import respx
 from sqlalchemy import text
 
 from app.config import settings
-from app.database import SessionLocal
+from app.database import SessionLocal, get_redis
 from app.services import cache, fix_pr, risk_history, sbom, upgrade
 from tests.github_app import API, configure_app, installed
 
@@ -338,12 +338,19 @@ def osv(package: str, bad: dict[str, dict[str, str | None]]):
     return fetch
 
 
+async def forget_osv():
+    """Drop OSV answers cached by `upgrade`: they belong to the data a test replaced."""
+    if found := await get_redis().keys("dephgraph:upgrade:*"):
+        await get_redis().delete(*found)
+
+
 @pytest.fixture
 def live(monkeypatch):
     monkeypatch.setattr(settings, "gate_live_lookup", True)
 
-    def use(package, bad):
+    async def use(package, bad):
         monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", osv(package, bad))
+        await forget_osv()
 
     return use
 
@@ -354,13 +361,25 @@ async def test_target_moves_up_to_a_clean_version(live):
     async def target(known=()):
         return (await upgrade.safe_targets({key: "5.2.19"}, {key: set(known)}))[key]
 
-    live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": "5.2.21"}})
+    await live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": "5.2.21"}})
     assert await target() == upgrade.Target("5.2.21")
-    live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": None}})
+    await live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": None}})
     assert await target() == upgrade.Target("5.2.20", ("B",))
     assert await target(["B"]) == upgrade.Target("5.2.20")  # staying does not avoid B either
-    live("django", {f"5.2.{n}": {f"A{n}": f"5.2.{n + 1}"} for n in range(19, 40)})
-    assert (await target())== upgrade.Target("5.2.24", ("A24",))  # gives up
+    await live("django", {f"5.2.{n}": {f"A{n}": f"5.2.{n + 1}"} for n in range(19, 40)})
+    assert await target() == upgrade.Target("5.2.19", checked=False)  # gives up
+
+
+async def test_osv_answers_are_reused(live, monkeypatch):
+    await live("django", {"5.2.19": {"A": "5.2.20"}})
+    key = ("pypi", "django")
+    assert (await upgrade.safe_targets({key: "5.2.19"}, {}))[key] == upgrade.Target("5.2.20")
+
+    async def down(refs):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", down)
+    assert (await upgrade.safe_targets({key: "5.2.19"}, {}))[key] == upgrade.Target("5.2.20")
 
 
 async def test_target_is_unchecked_when_osv_is_down(live, monkeypatch):
@@ -380,7 +399,7 @@ async def test_plan_and_pull_request_name_the_same_clean_version(
     old = step["to_version"]
     package = step["package"]
     body = {"service_id": sid, "package_id": step["package_id"]}
-    live(package, {old: {"NEW-1": "99.0"}})
+    await live(package, {old: {"NEW-1": "99.0"}})
     await cache.bump(catalog=True)
     team = (await sql("SELECT team_id FROM service WHERE service_id = :s", s=sid))[0]["team_id"]
     plan = (await client.get(f"/remediation/plan/{team}", headers=auth)).json()["data"]
@@ -407,6 +426,7 @@ async def test_plan_and_pull_request_name_the_same_clean_version(
     text_ = json.loads(pr.calls[0].request.content)["body"]
     assert f"`{package}==99.0` needs `helper>=2`, but `helper==1.0` is pinned" in text_
     assert f"`helper==1.0` needs `{package}<5`" in text_ and "helper>=9" not in text_
+    assert f"(`{old}` fixes these but has known vulnerabilities of its own)" in text_
 
     # Nothing safe to go to, or no answer: no branch and no pull request.
     async def down(refs):
@@ -421,3 +441,32 @@ async def test_plan_and_pull_request_name_the_same_clean_version(
             installed(REPO, router=web)
             r = await client.post("/remediation/fix-pr", json=body, headers=auth)
         assert r.status_code == status and words in r.json()["error"], r.text
+
+
+async def test_plan_flags_the_version_and_keeps_saved_actions(
+    client, auth, monkeypatch, target, live
+):
+    sid, step = target
+    old, package = step["to_version"], step["package"]
+    team = (await sql("SELECT team_id FROM service WHERE service_id = :s", s=sid))[0]["team_id"]
+
+    async def planned():
+        plan = (await client.get(f"/remediation/plan/{team}", headers=auth)).json()["data"]
+        return next(s for s in plan if s["package"] == package)
+
+    async def down(refs):
+        raise httpx.ConnectError("down")
+
+    await live(package, {})
+    await cache.bump(catalog=True)
+    r = await client.post("/remediation/plan", json={"team_id": team}, headers=auth)
+    assert r.status_code == 201, r.text
+    monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", down)
+    await forget_osv()
+    got = await planned()
+    assert (got["to_version_checked"], got["to_version_vulns"]) == (False, [])
+    # no cache bump: the unchecked answer was not kept, and the saved action survives a new version
+    await live(package, {old: {"NEW-1": "99.0"}, "99.0": {"NEW-2": None}})
+    got = await planned()
+    assert (got["to_version"], got["to_version_vulns"]) == ("99.0", ["NEW-2"])
+    assert got["to_version_checked"] and got["plan_id"] == r.json()["data"]["plan_id"]

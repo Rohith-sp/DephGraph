@@ -1412,6 +1412,10 @@ export interface components {
             targets: components["schemas"]["PlanTarget"][];
             /** To Version */
             to_version: string;
+            /** To Version Checked */
+            to_version_checked: boolean;
+            /** To Version Vulns */
+            to_version_vulns: string[];
             /** Total Findings */
             total_findings: number;
             /** Vulns Fixed */
