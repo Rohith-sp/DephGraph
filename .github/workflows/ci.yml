@@ -36,6 +36,9 @@ jobs:
       # CPU wheel avoids the multi-GB CUDA download; the suite also covers the clustering job
       - run: pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r apps/api/requirements-ml.txt -r apps/api/requirements-dev.txt
+      - name: Formatting (black, isort)
+        working-directory: apps/api
+        run: black --check app tests && isort --check app tests
       - name: Run tests
         working-directory: apps/api
         run: pytest tests/ -v --cov=app --cov-fail-under=70

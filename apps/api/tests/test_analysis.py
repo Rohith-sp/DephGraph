@@ -1,7 +1,6 @@
 import pytest
 from sqlalchemy import text
 
-from app.services import cache
 from app.database import SessionLocal, get_redis
 from app.services import blast_radius, cache
 
@@ -357,7 +356,10 @@ async def test_language_is_derived_from_the_packages(client, auth, reseed):
         await cache.bump(catalog=True)
         listed = (await client.get("/services", headers=auth)).json()["data"]
         graph = (await client.get(f"/services/{sid}/graph", headers=auth)).json()["data"]
-        return {next(s for s in listed if s["service_id"] == sid)["language"], graph["service"]["language"]}
+        return {
+            next(s for s in listed if s["service_id"] == sid)["language"],
+            graph["service"]["language"],
+        }
 
     async def run(query):
         async with SessionLocal() as s, s.begin():
