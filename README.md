@@ -43,7 +43,7 @@ answers these questions with SQL and a few targeted algorithms.
 | **Licence and abandonment risk** | Copyleft licences from deps.dev; an abandonment score from maintainer activity (PyPI, npm, crates.io registries) with a publish-date fallback. |
 | **PR gate** | Three stages per added dependency: (1) fast exit for known-clean versions, (2) a SQL rule table over CVSS (`BLOCK` at 9.0 and above, `ADVISORY` for 7.0–8.9), copyleft, abandonment and semantic redundancy, (3) an LLM review (Groq, `openai/gpt-oss-120b`) of `ADVISORY` results that may only keep or escalate the verdict, never downgrade it to `PASS`; redundancy-only findings skip stage 3. Results are posted as GitHub Check Runs. |
 | **GitHub integration** | A GitHub App imports a service's manifests on push, posts PR Check Runs and opens issues for new vulnerability alerts. |
-| **Fix pull requests** | A team admin with write access to the repository can open a pull request that raises one package in `requirements.txt` or `package.json`. Lockfiles are left to the package manager. |
+| **Fix pull requests** | A team admin with write access to the repository can open a pull request that raises one package in `requirements.txt` or `package.json` to a version OSV has nothing against. For Python it lists other pins that would conflict. Lockfiles are left to the package manager. |
 | **History and exports** | Open findings per day on the overview; the filtered vulnerability list as CSV; a CycloneDX 1.6 SBOM per service. |
 
 ### Supported inputs

@@ -10,8 +10,9 @@ import pytest
 import respx
 from sqlalchemy import text
 
+from app.config import settings
 from app.database import SessionLocal
-from app.services import fix_pr, risk_history, sbom
+from app.services import cache, fix_pr, risk_history, sbom, upgrade
 from tests.github_app import API, configure_app, installed
 
 CRON = {"X-Cron-Secret": "test-cron-secret"}
@@ -310,3 +311,113 @@ async def test_failed_snapshot_keeps_the_synced_advisories(client, reseed, monke
     monkeypatch.setattr(risk_history, "record", broken)
     assert (await client.post("/internal/osv-sync", headers=CRON)).status_code == 200
     assert (await sql("SELECT name FROM team WHERE team_id = 1"))[0]["name"] == "synced"
+
+
+# ---- which version ------------------------------------------------------------------------
+
+
+def osv(package: str, bad: dict[str, dict[str, str | None]]):
+    """A stand-in for OSV: version -> {advisory: the version that fixes it}."""
+
+    async def fetch(refs):
+        hits = {r: list(bad[r.version]) for r in refs if r.version in bad}
+        docs = {
+            i: {
+                "affected": [
+                    {
+                        "package": {"name": package, "ecosystem": "PyPI"},
+                        "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": f}] if f else []}],
+                    }
+                ]
+            }
+            for found in bad.values()
+            for i, f in found.items()
+        }
+        return hits, docs
+
+    return fetch
+
+
+@pytest.fixture
+def live(monkeypatch):
+    monkeypatch.setattr(settings, "gate_live_lookup", True)
+
+    def use(package, bad):
+        monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", osv(package, bad))
+
+    return use
+
+
+async def test_target_moves_up_to_a_clean_version(live):
+    key = ("pypi", "django")
+
+    async def target(known=()):
+        return (await upgrade.safe_targets({key: "5.2.19"}, {key: set(known)}))[key]
+
+    live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": "5.2.21"}})
+    assert await target() == upgrade.Target("5.2.21")
+    live("django", {"5.2.19": {"A": "5.2.20"}, "5.2.20": {"B": None}})
+    assert await target() == upgrade.Target("5.2.20", ("B",))
+    assert await target(["B"]) == upgrade.Target("5.2.20")  # staying does not avoid B either
+    live("django", {f"5.2.{n}": {f"A{n}": f"5.2.{n + 1}"} for n in range(19, 40)})
+    assert (await target())== upgrade.Target("5.2.24", ("A24",))  # gives up
+
+
+async def test_target_is_unchecked_when_osv_is_down(live, monkeypatch):
+    async def down(refs):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", down)
+    got = await upgrade.safe_targets({("npm", "a"): "1.0.0"}, {})
+    assert got == {("npm", "a"): upgrade.Target("1.0.0", checked=False)}
+
+
+async def test_plan_and_pull_request_name_the_same_clean_version(
+    client, auth, monkeypatch, target, live
+):
+    configure_app(monkeypatch)
+    sid, step = target
+    old = step["to_version"]
+    package = step["package"]
+    body = {"service_id": sid, "package_id": step["package_id"]}
+    live(package, {old: {"NEW-1": "99.0"}})
+    await cache.bump(catalog=True)
+    team = (await sql("SELECT team_id FROM service WHERE service_id = :s", s=sid))[0]["team_id"]
+    plan = (await client.get(f"/remediation/plan/{team}", headers=auth)).json()["data"]
+    assert next(s for s in plan if s["package"] == package)["to_version"] == "99.0"
+
+    with respx.mock as web:
+        github_repo(web, f"{package}==0.0.1\nhelper==1.0  # why\nprivate==1\n")
+        pypi = {
+            package: ["helper>=2; python_version > '3'", "helper>=9; extra == 'x'"],
+            "helper": [f"{package}<5"],
+        }
+        for name, needs in pypi.items():
+            web.get(url__startswith=f"{upgrade.PYPI_URL}/{name}/").respond(
+                200, json={"info": {"requires_dist": needs}}
+            )
+        web.get(f"{upgrade.PYPI_URL}/private/1/json").respond(404)
+        web.post(f"{URL}/git/refs").respond(201, json={})
+        put = web.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+        pr = web.post(f"{URL}/pulls").respond(201, json={"html_url": "https://github.com/pr/1"})
+        r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+    assert r.status_code == 201, r.text
+    written = base64.b64decode(json.loads(put.calls[0].request.content)["content"]).decode()
+    assert written.startswith(f"{package}==99.0\n")
+    text_ = json.loads(pr.calls[0].request.content)["body"]
+    assert f"`{package}==99.0` needs `helper>=2`, but `helper==1.0` is pinned" in text_
+    assert f"`helper==1.0` needs `{package}<5`" in text_ and "helper>=9" not in text_
+
+    # Nothing safe to go to, or no answer: no branch and no pull request.
+    async def down(refs):
+        raise httpx.ConnectError("down")
+
+    for fetch, status, words in [
+        (osv(package, {old: {"NEW-1": None}}), 422, "NEW-1"),
+        (down, 503, "Try again"),
+    ]:
+        monkeypatch.setattr("app.services.osv_fetcher.fetch_advisories", fetch)
+        with respx.mock as web:
+            installed(REPO, router=web)
+            r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+        assert r.status_code == status and words in r.json()["error"], r.text
