@@ -38,6 +38,15 @@ log = structlog.get_logger()
 router = APIRouter(prefix="/services", dependencies=[Depends(get_current_user)], tags=["services"])
 
 
+def language_sql(deploy_seq: str) -> str:
+    """Language of service `s`: the stored one, else derived from the packages of a deployment."""
+    return f"""COALESCE(s.language, (
+        SELECT string_agg(DISTINCT CASE p.ecosystem WHEN 'npm' THEN 'JavaScript'
+                 WHEN 'pypi' THEN 'Python' WHEN 'cargo' THEN 'Rust' WHEN 'go' THEN 'Go' END, ', ')
+        FROM resolves_to r JOIN package p ON p.package_id = r.package_id
+        WHERE (r.service_id, r.deploy_seq) = (s.service_id, {deploy_seq}))) AS language"""
+
+
 @router.get("", response_model=Envelope[list[ServiceOut]])
 async def list_services(request: Request, session: DbSession, member: CurrentMember) -> Response:
     return await cached_json(
@@ -57,7 +66,8 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
                                    WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
                                      AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))
               LEFT JOIN vulnerability v ON v.vuln_id = a.vuln_id)
-            SELECT s.service_id, s.team_id, t.name AS team_name, s.name, s.language, s.repo_url, s.root_path,
+            SELECT s.service_id, s.team_id, t.name AS team_name, s.name, s.repo_url, s.root_path,
+                   {language_sql("(SELECT l.deploy_seq FROM latest l WHERE l.service_id = s.service_id)")},
                    COUNT(DISTINCT (sv.package_id, sv.version_string))
                      FILTER (WHERE sv.package_id IS NOT NULL) AS package_count,
                    COUNT(DISTINCT sv.vuln_id) AS vuln_count,
@@ -76,7 +86,7 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
             **team_params(member),
         ),
         member,
-        ver="v2:",  # v1 lacks worst_severity
+        ver="v3:",  # v2 lacks the derived language
     )
 
 
@@ -88,7 +98,7 @@ async def service_graph(
         svc = await require_service(session, service_id, member)
         (latest,) = await rows(
             session,
-            "SELECT t.name AS team_name, s.language, d.deploy_seq, d.closure_truncated FROM service s "
+            f"SELECT t.name AS team_name, {language_sql('d.deploy_seq')}, d.deploy_seq, d.closure_truncated FROM service s "
             "JOIN team t USING (team_id) LEFT JOIN deployment d ON d.service_id = s.service_id "
             "AND d.environment = 'production' WHERE s.service_id = :id "
             "ORDER BY d.deploy_seq DESC NULLS LAST LIMIT 1",
@@ -133,7 +143,7 @@ async def service_graph(
             f'"truncated":{json.dumps(truncated)}}}'
         )
 
-    return await cached_json(request, build, member, ver="v3:")  # v2 lacks `running`
+    return await cached_json(request, build, member, ver="v4:")  # v3 lacks the derived language
 
 
 @router.get("/{service_id}/prunable", response_model=Envelope[list[PrunableOut]])

@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy import text
 
+from app.services import cache
 from app.database import SessionLocal, get_redis
 from app.services import blast_radius, cache
 
@@ -349,3 +350,28 @@ async def test_bump_moves_generation_so_old_entries_are_unreachable():
     await cache.bump(catalog=True)
     assert (await cache.read_through("k", build))[1] is False
     assert await get_redis().get(cache.CATALOG_KEY) == "1"
+
+
+async def test_language_is_derived_from_the_packages(client, auth, reseed):
+    async def languages(sid):
+        await cache.bump(catalog=True)
+        listed = (await client.get("/services", headers=auth)).json()["data"]
+        graph = (await client.get(f"/services/{sid}/graph", headers=auth)).json()["data"]
+        return {next(s for s in listed if s["service_id"] == sid)["language"], graph["service"]["language"]}
+
+    async def run(query):
+        async with SessionLocal() as s, s.begin():
+            await s.execute(text(query))
+
+    assert await languages(1) == {"python"}  # a stored language wins
+    await run("UPDATE service SET language = NULL")
+    assert await languages(1) == {"Python"}
+    await run(
+        "INSERT INTO resolves_to (service_id, deploy_seq, package_id, version_string, depth, is_direct) "
+        "SELECT 1, (SELECT max(deploy_seq) FROM deployment WHERE service_id = 1 AND environment = 'production'), "
+        "pv.package_id, pv.version_string, 0, true FROM package_version pv JOIN package p USING (package_id) "
+        "WHERE p.ecosystem = 'npm' LIMIT 1"
+    )
+    assert await languages(1) == {"JavaScript, Python"}
+    await run("DELETE FROM deployment WHERE service_id = 1")
+    assert await languages(1) == {None}  # never scanned
