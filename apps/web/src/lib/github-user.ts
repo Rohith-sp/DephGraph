@@ -49,21 +49,25 @@ async function gitHubToken(): Promise<string | null> {
 
 class Unauthorized extends Error {}
 
+async function get<T>(token: string, path: string): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+    headers: {
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (res.status === 401) throw new Unauthorized();
+  if (!res.ok) throw new Error(`GitHub ${res.status}`);
+  return (await res.json()) as T;
+}
+
 async function pages<T>(token: string, path: string, key: string, maxPages: number) {
   const items: T[] = [];
   for (let page = 1; page <= maxPages; page++) {
-    const res = await fetch(`${API}${path}?per_page=100&page=${page}`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(10_000),
-      headers: {
-        Accept: "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (res.status === 401) throw new Unauthorized();
-    if (!res.ok) throw new Error(`GitHub ${res.status}`);
-    const batch = ((await res.json()) as Record<string, T[]>)[key] ?? [];
+    const batch = (await get<Record<string, T[]>>(token, `${path}?per_page=100&page=${page}`))[key] ?? [];
     items.push(...batch);
     if (batch.length < 100) return { items, truncated: false };
   }
@@ -75,7 +79,15 @@ export async function listRepos(): Promise<RepoList> {
   const token = await gitHubToken();
   if (!token) return { status: "disconnected" };
   try {
-    const all = await pages<{ id: number; html_url: string; suspended_at: string | null }>(token, "/user/installations", "installations", 1);
+    const [me, all] = await Promise.all([
+      get<{ id: number }>(token, "/user"),
+      pages<{ id: number; html_url: string; suspended_at: string | null; account: { id: number } | null }>(
+        token,
+        "/user/installations",
+        "installations",
+        1,
+      ),
+    ]);
     const active = all.items.filter((i) => !i.suspended_at);
     const lists = await Promise.all(
       active
@@ -98,8 +110,10 @@ export async function listRepos(): Promise<RepoList> {
       status: "ok",
       truncated: all.truncated || active.length > MAX_INSTALLATIONS || lists.some((l) => l.truncated),
       repos,
-      // Straight to the repository choice when the App is on one account; GitHub asks which one otherwise.
-      manageUrl: all.items.length === 1 ? all.items[0].html_url : INSTALL_URL,
+      // Straight to the repository choice when the App is only on the user's own account; GitHub asks which one
+      // otherwise. The list also holds installations of people who share a repository with the user, and GitHub
+      // answers 404 for the settings of those.
+      manageUrl: all.items.length === 1 && all.items[0].account?.id === me.id ? all.items[0].html_url : INSTALL_URL,
     };
   } catch (e) {
     return { status: e instanceof Unauthorized ? "disconnected" : "error" };
