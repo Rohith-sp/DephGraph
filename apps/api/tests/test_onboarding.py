@@ -552,6 +552,7 @@ async def test_repo_must_have_the_app_installed(client, monkeypatch):
         assert created.status_code == 201, created.text
         assert set(created.json()["data"]) == {
             "import_status",
+            "import_error",
             "service_id",
             "team_id",
             "name",

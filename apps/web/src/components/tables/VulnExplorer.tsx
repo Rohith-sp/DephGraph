@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useOptimistic, useState, useTransition } from "react";
 import { readAdvisory } from "@/app/actions";
 import { MascotArt } from "@/components/mascot/MascotArt";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -12,7 +13,7 @@ import { tab } from "@/components/ui/tabs";
 import { bandOf, SEVERITIES, severityName } from "@/lib/severity";
 import type { Advisory, Vulnerability, VulnerabilityPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { ECOSYSTEMS, ORDERS, selectVulns, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
+import { ECOSYSTEMS, ORDERS, parseVulnQuery, selectVulns, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
 
 const ECOSYSTEM_NAMES: Record<(typeof ECOSYSTEMS)[number], string> = { pypi: "PyPI (Python)", npm: "npm (JavaScript)", go: "Go", cargo: "Cargo (Rust)" };
 
@@ -112,25 +113,37 @@ function Detail({ vuln }: { vuln: Vulnerability }) {
 
 interface Props {
   data: VulnerabilityPage;
-  initial: VulnQuery;
   /** `data` is every vulnerability there is, so filtering happens here without another request. */
   complete: boolean;
   services: { service_id: number; name: string }[];
 }
 
-export function VulnExplorer({ data, initial, complete, services }: Props) {
-  const [query, setQuery] = useState(initial);
-  const [text, setText] = useState(initial.q ?? "");
+export function VulnExplorer({ data, complete, services }: Props) {
+  const router = useRouter();
+  const params = useSearchParams();
+  // The address is the only store of the filters, so Back can never show filters the list ignores.
+  const address = parseVulnQuery((k) => params.get(k) ?? undefined);
+  // While the server renders the next filtered page, the controls already show what was asked for.
+  const [query, setAsked] = useOptimistic(address);
+  const [, start] = useTransition();
+  const [text, setText] = useState(address.q ?? "");
+  const [seenQ, setSeenQ] = useState(address.q);
+  if (seenQ !== address.q) {
+    setSeenQ(address.q);
+    if ((text.trim() || undefined) !== address.q) setText(address.q ?? "");
+  }
   const [picked, setPicked] = useState<number | null>(null);
   const [all, setAll] = useState(false);
 
 
   const apply = (patch: Partial<VulnQuery>) => {
     const next = { ...query, page: 1, ...patch };
-    // Not the router: Next 15.5 sometimes fetches a same-page query change and then never shows it.
-    if (!complete) return window.location.assign(vulnHref(next));
-    setQuery(next);
-    window.history.replaceState(null, "", vulnHref(next));
+    // A complete list is filtered here: only the address changes, and useSearchParams follows it.
+    if (complete) return window.history.replaceState(null, "", vulnHref(next));
+    start(() => {
+      setAsked(next);
+      router.push(vulnHref(next), { scroll: false });
+    });
   };
 
   const { matching, rows } = complete ? selectVulns(data.items, query) : { matching: data.items, rows: data.items };
@@ -139,7 +152,9 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
     : data.severity_counts;
   const everything = SEVERITIES.reduce((n, s) => n + (counts[s] ?? 0), 0);
   const shown = all ? rows : rows.slice(0, FIRST);
-  const selected = shown.find((v) => v.vuln_id === picked) ?? shown[0];
+  // A pick the filters have hidden does not count: nothing is then expanded on a narrow screen.
+  const hit = shown.find((v) => v.vuln_id === picked);
+  const selected = hit ?? shown[0];
   const pages = Math.max(1, Math.ceil(data.total / data.page_size));
 
   return (
@@ -232,7 +247,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                       onClick={() => setPicked(v.vuln_id)}
                       className={cn(
                         "grid w-full grid-cols-[5.4em_2.6em_minmax(0,1fr)] items-center gap-2.5 px-2 py-3 text-left transition-colors",
-                        on ? (picked === null ? "lg:bg-[#e3ecff]" : "bg-[#e3ecff]") : "hover:bg-[#f3f7ff]",
+                        on ? (hit ? "bg-[#e3ecff]" : "lg:bg-[#e3ecff]") : "hover:bg-[#f3f7ff]",
                       )}
                     >
                       <span>
@@ -252,7 +267,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                       </span>
                     </button>
                     {/* On a narrow screen the panel would be far below the row that opened it. */}
-                    {on && picked !== null && (
+                    {on && hit && (
                       <div className="px-2 pb-5 pt-3 lg:hidden">
                         <Detail vuln={v} />
                       </div>
@@ -272,14 +287,14 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                   Page {data.page} of {pages}
                 </span>
                 {data.page > 1 && (
-                  <a className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page - 1 })}>
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page - 1 })}>
                     Previous
-                  </a>
+                  </Link>
                 )}
                 {data.page < pages && (
-                  <a className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page + 1 })}>
+                  <Link className={buttonVariants({ variant: "outline", size: "sm" })} href={vulnHref({ ...query, page: data.page + 1 })}>
                     Next
-                  </a>
+                  </Link>
                 )}
               </nav>
             )}

@@ -84,6 +84,16 @@ flowchart LR
     API --> EXT[OSV.dev, deps.dev, Groq]
     GA[GitHub Actions<br/>sync, clustering, backup] --> API
     GA --> PG
+    classDef user fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef job fill:#f3e8ff,stroke:#7e22ce,color:#0f172a
+    class U user
+    class WEB,API,COL app
+    class PG,MG,RD data
+    class GH,EXT ext
+    class GA job
 ```
 
 - **PostgreSQL** is the system of record: 32 tables (the 23 core tables from the ER design plus 9

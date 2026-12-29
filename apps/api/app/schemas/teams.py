@@ -9,8 +9,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.routers.pr_gate import normalize_repo_url
 from app.schemas.common import BigBodyId
+from app.services.queries import normalize_repo_url
 
 Role = Literal["member", "admin"]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -113,6 +113,7 @@ class ServiceBrief(BaseModel):
     # create / change of repo_url or root_path only: how the import of the default branch went
     # ("imported", "unchanged", "not_installed", "no_repo", "failed"); None = not attempted
     import_status: str | None = None
+    import_error: str | None = None  # why it failed, when retrying the commit cannot help
 
 
 class TokenCreate(BaseModel):

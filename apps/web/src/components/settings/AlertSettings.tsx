@@ -8,7 +8,7 @@ import { saveAlerts } from "./alert-actions";
 
 const LEVELS: AlertSeverity[] = ["LOW", "MEDIUM", "HIGH", "CRITICAL"];
 
-// GitHub Issue alerts for one team. Mount with `initial` from getAlerts(teamId); only team admins can edit.
+// GitHub Issue alerts for one team. Mount with `initial` from GET /teams/{id}/alerts; only team admins can edit.
 export function AlertSettings({ teamId, initial }: { teamId: number; initial: Settings }) {
   const [settings, setSettings] = useState(initial);
   const [pending, start] = useTransition();

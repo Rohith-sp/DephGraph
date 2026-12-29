@@ -6,3 +6,6 @@ export const planTotal = (steps: RemediationStep[]): number => steps[0]?.total_f
 /** Changes when the upgrades do, not when one is ticked off. */
 export const planKey = (steps: RemediationStep[]): string =>
   steps.map((s) => `${s.package_id} ${s.from_version} ${s.to_version}`).join();
+
+/** What the API counts as one finding: a (service, package, vulnerability) triple. */
+export const FINDING = "A finding is one vulnerability in one package of one service";

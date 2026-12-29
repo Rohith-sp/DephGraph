@@ -13,6 +13,17 @@ test("a severity narrows the list and the URL", async ({ page }) => {
   for (const row of await rows(page).all()) await expect(row).toContainText("Critical");
 });
 
+test("Back shows the filtered list the URL names", async ({ page }) => {
+  await page.goto("/vulnerabilities");
+  await (await hydrated(severity(page, "Critical"))).click();
+  await expect(rows(page)).toHaveCount(3);
+  await page.getByRole("link", { name: "Overview" }).click();
+  await expect(page).toHaveURL(/\/overview$/);
+  await page.goBack();
+  await expect(severity(page, "Critical")).toHaveAttribute("aria-pressed", "true");
+  await expect(rows(page)).toHaveCount(3);
+});
+
 test("search finds an advisory by id and by package", async ({ page }) => {
   await page.goto("/vulnerabilities");
   await (await hydrated(search(page))).fill("GHSA-seed-0003");
@@ -49,8 +60,13 @@ test("filters survive a reload", async ({ page }) => {
 test("on a phone the details open under the row", async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
   await page.goto("/vulnerabilities");
-  await (await hydrated(rows(page).first().getByRole("button"))).click();
-  await expect(rows(page).first().getByText("Upgrade to")).toBeVisible();
+  // The second row: the first one is tokio's, which the search below keeps.
+  await (await hydrated(rows(page).nth(1).getByRole("button"))).click();
+  await expect(rows(page).nth(1).getByText("Upgrade to")).toBeVisible();
+  // A filter that hides the picked row must not expand another one.
+  await search(page).fill("tokio");
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).getByText("Upgrade to")).toHaveCount(0);
 });
 
 test("unknown filter values are ignored, not an error", async ({ page }) => {

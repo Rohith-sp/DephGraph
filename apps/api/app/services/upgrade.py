@@ -39,7 +39,8 @@ class Target:
 
 def first_fix(rows: Iterable[dict[str, Any]]) -> str:
     """The lowest version that fixes every given finding; it may have problems of its own."""
-    return str(max((r["fixed_in"] for r in rows), key=version_key))
+    best = max(rows, key=lambda r: version_key(r["fixed_in"], r["ecosystem"]))
+    return str(best["fixed_in"])
 
 
 def _key(ref: PkgRef) -> str:
@@ -99,7 +100,7 @@ async def safe_targets(
                     new = ids if fixes else set(ids) - known.get(p, set())
                     targets[p] = Target(ref.version, tuple(sorted(new)))
                     if fixes:
-                        pending[p] = max(fixes, key=version_key)
+                        pending[p] = max(fixes, key=lambda f: version_key(f, p[0]))
                 if not pending:
                     break
     except (httpx.HTTPError, TimeoutError, ValueError, KeyError) as e:

@@ -266,6 +266,31 @@ async def test_user_without_team_gets_empty_lists_not_403(client):
         assert r.status_code == 200 and r.json()["error"] is None, url
 
 
+async def test_cluster_list_is_members_only_when_invite_only(client, monkeypatch):
+    monkeypatch.setattr(settings, "org_admin_emails", "boss@acme.io")
+    assert (await get(client, "/clusters", C)).status_code == 403
+    assert (await get(client, "/clusters", B)).status_code == 200
+
+
+async def test_vulnerability_detail_lists_only_the_callers_packages(client, reseed):
+    listed = (await get(client, "/vulnerabilities?page_size=200", B)).json()["data"]["items"]
+    vid = listed[0]["vuln_id"]
+    async with SessionLocal() as s, s.begin():  # the same advisory on a package nobody of B's runs
+        await s.execute(
+            text(
+                "WITH p AS (INSERT INTO package (ecosystem, name) VALUES ('pypi', 'secret-pkg') "
+                "RETURNING package_id), pv AS (INSERT INTO package_version (package_id, "
+                "version_string) SELECT package_id, '1.0' FROM p RETURNING package_id) "
+                "INSERT INTO affects (package_id, version_string, vuln_id) "
+                "SELECT package_id, '1.0', :v FROM pv"
+            ),
+            {"v": vid},
+        )
+    detail = (await get(client, f"/vulnerabilities/{vid}", B)).json()["data"]
+    assert "secret-pkg" not in {a["name"] for a in detail["affected"]}
+    assert len({a["package_id"] for a in detail["affected"]}) == detail["affected_packages"]
+
+
 async def test_token_without_uuid_subject_is_401(client):
     token = jwt.encode(
         {"sub": "not-a-uuid", "aud": "authenticated", "exp": int(time.time()) + 60},
@@ -326,7 +351,9 @@ async def test_seeded_staging_deployment_is_ignored(client):
     blast = (await get(client, "/blast-radius/1")).json()["data"]
     seq1 = await fetch(
         "SELECT DISTINCT a.vuln_id FROM resolves_to rt JOIN affects a ON (a.package_id, "
-        "a.version_string) = (rt.package_id, rt.version_string) WHERE rt.service_id=1 AND rt.deploy_seq=1"
+        "a.version_string) = (rt.package_id, rt.version_string) WHERE rt.service_id=1 AND rt.deploy_seq=1 "
+        "AND NOT EXISTS (SELECT 1 FROM waived_for w WHERE w.vuln_id = a.vuln_id AND w.service_id = 1 "
+        "AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))"
     )
     assert blast["total_vulns"] == len(seq1)
 
@@ -444,7 +471,8 @@ TEAM_OWNED = {  # table -> predicate selecting the rows a member of team 2 (serv
         )  # fmt: skip
     },
 }
-CATALOGUE = ["package", "package_version", "vulnerability", "license", "maintainer", "maintained_by",
+# rows that name packages: API only since 019 (the anon key must not list other teams' dependencies)
+CATALOGUE = ["package", "package_version", "vulnerability", "maintainer", "maintained_by",
              "affects", "depends_on", "package_alias", "semantic_cluster"]  # fmt: skip
 
 
@@ -481,26 +509,23 @@ async def test_rls_members_see_only_their_teams(rls):
     await as_user(B)
     for table, n in want.items():
         assert await visible(conn, table) == n, f"{table}: member of team 2 saw wrong rows"
-    assert (
-        await conn.fetchval("SELECT count(*) FROM v_prunable WHERE service_id NOT IN (3, 4)") == 0
-    )
     await as_user(A)
     assert await visible(conn, "service") == 5 and await visible(conn, "team") == 3
     await as_user(C)  # no membership
-    for table in [*TEAM_OWNED, "v_prunable"]:
+    for table in TEAM_OWNED:
         assert await visible(conn, table) == 0, f"{table}: no-team user saw rows"
     await as_user(None)  # no JWT claims at all
     for table in TEAM_OWNED:
         assert await visible(conn, table) == 0, f"{table}: claimless session saw rows"
 
 
-async def test_rls_catalogue_open_but_pii_closed(rls):
+async def test_rls_catalogue_and_pii_closed_to_the_browser_role(rls):
     conn, as_user = rls
-    await as_user(C)
-    for table in CATALOGUE:
-        assert await visible(conn, table) > 0, f"{table}: catalogue must stay readable"
-    with pytest.raises(asyncpg.InsufficientPrivilegeError):
-        await visible(conn, "maintainer_email")
+    await as_user(B)
+    for table in [*CATALOGUE, "maintainer_email", "v_prunable"]:
+        with pytest.raises(asyncpg.InsufficientPrivilegeError):
+            await visible(conn, table)
+    assert await visible(conn, "license") > 0  # names no package
 
 
 async def test_every_table_has_select_policy_except_private(rls):

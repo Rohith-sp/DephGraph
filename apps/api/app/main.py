@@ -8,6 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException
 
 from app.config import settings
@@ -81,6 +82,17 @@ async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
 async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
     msg = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors())
     return _err(422, msg)
+
+
+# Postgres text cannot hold NUL (jsonb: 22P05): whichever endpoint sent it, the input is at fault
+_NUL_SQLSTATES = {"22021", "22P05"}
+
+
+@app.exception_handler(DBAPIError)
+async def database_error(_: Request, exc: DBAPIError) -> JSONResponse:
+    if getattr(exc.orig, "sqlstate", None) in _NUL_SQLSTATES:
+        return _err(422, "Text must not contain NUL or other unstorable characters")
+    raise exc  # RequestContextMiddleware logs it and answers 500
 
 
 @app.exception_handler(httpx.HTTPError)

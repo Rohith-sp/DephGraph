@@ -104,3 +104,16 @@ async def test_saved_state_is_per_team_and_cached(client, auth, reseed):
     assert all(s["plan_id"] is None for s in other)
     assert (await client.get("/remediation/plan/1", headers=auth)).status_code == 200
     assert [k async for k in cache.get_redis().scan_iter(f"{cache.PREFIX}*:/remediation/plan/1?")]
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "body"),
+    [
+        ("get", "/vulnerabilities?q=a%00b", None),
+        ("post", "/teams", {"name": "a\u0000b"}),
+        ("delete", "/teams/1/invites/a%00b", None),
+    ],
+)
+async def test_nul_characters_are_422_not_500(client, auth, method, url, body):
+    r = await client.request(method.upper(), url, headers=auth, json=body)
+    assert r.status_code == 422 and r.json()["data"] is None, r.text

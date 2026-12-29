@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -19,9 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { Result } from "@/lib/run";
 
-// Runs an action, toasts the outcome, refreshes server data on success.
+// Runs an action and toasts the outcome. The action itself revalidates the server data.
 function useAction() {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const act = (fn: () => Promise<Result<unknown>>, done: string | ((v: unknown) => void), then?: (v: unknown) => void) =>
     start(async () => {
@@ -30,7 +28,6 @@ function useAction() {
       if (typeof done === "function") done(r.value);
       else toast.success(done);
       then?.(r.value);
-      router.refresh();
     });
   return { pending, act };
 }
@@ -154,7 +151,7 @@ export function MemberControls({
   );
 }
 
-function importMessage(status: string | null | undefined, repo: string) {
+function importMessage(status: string | null | undefined, repo: string, error?: string | null) {
   switch (status) {
     case "imported":
     case "unchanged":
@@ -164,15 +161,17 @@ function importMessage(status: string | null | undefined, repo: string) {
     case "not_installed":
       return `Service added. Install the DephGraph GitHub App on ${repo} to import dependencies`;
     case "failed":
-      return "Service added. The import failed and will retry on the next push";
+      return error
+        ? `Service added. The import failed: ${error}. Fix it and push again`
+        : "Service added. The import failed and will retry on the next push";
     default:
       return "Service added";
   }
 }
 
 /** A missing import has a reason and a next step, so that warning stays until dismissed. */
-export function toastImport(status: string | null | undefined, repo: string) {
-  const message = importMessage(status, repo);
+export function toastImport(status: string | null | undefined, repo: string, error?: string | null) {
+  const message = importMessage(status, repo, error);
   if (status === "no_manifest" || status === "not_installed" || status === "failed") toast.warning(message, { duration: Infinity, closeButton: true });
   else toast.success(message);
 }
@@ -189,7 +188,10 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
         const repo = String(f.get("repo"));
         act(
           () => addService(Number(f.get("team")), repo, String(f.get("name")), String(f.get("root"))),
-          (v) => toastImport((v as { import_status?: string | null }).import_status, repo),
+          (v) => {
+            const done = v as { import_status?: string | null; import_error?: string | null };
+            toastImport(done.import_status, repo, done.import_error);
+          },
           () => form.reset(),
         );
       }}

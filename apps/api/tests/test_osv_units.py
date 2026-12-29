@@ -1,6 +1,10 @@
+import pytest
+
 from app.services.deps_dev_client import is_copyleft
 from app.services.manifest_parser import PkgRef
-from app.services.osv_fetcher import classify, fixed_in
+from app.services.osv_fetcher import OSV_ECOSYSTEM, classify, fixed_in
+from app.services.queries import version_key
+from app.services.upgrade import first_fix
 
 V3_CRIT = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
 
@@ -54,3 +58,24 @@ def test_fixed_in_ignores_git_ranges_and_bad_versions():
     assert fixed_in(osv(git), ref) is None  # never an arbitrary fixes[0]
     assert fixed_in(osv(git, junk), ref) == "3.2.9"  # bad entry skipped individually
     assert fixed_in(osv(junk), PkgRef(1, "pypi", "django", "weird!")) is None
+
+
+@pytest.mark.parametrize(
+    ("eco", "current", "fixes", "want"),
+    [
+        ("go", "v0.0.0-20190308221718-c2843e01d9a2", ["0.0.0-20200622213623-75b288015ac9"],
+         "0.0.0-20200622213623-75b288015ac9"),
+        ("npm", "1.2.3", ["1.2.3-0"], None),  # a prerelease of the current version, not a post
+        ("npm", "1.2.3-0", ["1.2.3"], "1.2.3"),
+        ("npm", "4.0.0-next.2", ["4.0.0-next.10", "4.0.0-next.3"], "4.0.0-next.3"),
+        ("cargo", "1.0.0-alpha", ["1.0.0-alpha.1"], "1.0.0-alpha.1"),
+        ("pypi", "1.0.0", ["1.0.0.post1"], "1.0.0.post1"),
+    ],
+)  # fmt: skip
+def test_fixed_in_orders_versions_by_ecosystem(eco, current, fixes, want):
+    events = [{"fixed": f} for f in fixes]
+    package = {"name": "x", "ecosystem": OSV_ECOSYSTEM[eco]}
+    osv = {"affected": [{"package": package, "ranges": [{"type": "SEMVER", "events": events}]}]}
+    assert fixed_in(osv, PkgRef(1, eco, "x", current)) == want
+    rows = [{"fixed_in": f, "ecosystem": eco} for f in fixes]
+    assert first_fix(rows) == max(fixes, key=lambda f: version_key(f, eco))

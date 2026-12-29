@@ -1,11 +1,11 @@
 import { headers } from "next/headers";
+import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { getAlerts } from "@/components/settings/alert-actions";
 import { AlertSettings } from "@/components/settings/AlertSettings";
 import { CreateTeam, InviteForm, MemberControls, RemoveInvite } from "@/components/settings/Forms";
 import { tab } from "@/components/ui/tabs";
 import { api, authDisabled, getMe } from "@/lib/api";
-import type { TeamInvite, TeamMember } from "@/lib/types";
+import type { AlertSettings as Alerts, TeamInvite, TeamMember } from "@/lib/types";
 
 const roleName = (r: string) => r[0].toUpperCase() + r.slice(1);
 const row = "flex items-center gap-3 border-b border-line py-3 last:border-0";
@@ -33,7 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     ? await Promise.all([
         api<TeamMember[]>(`/teams/${team.team_id}/members`),
         admin ? api<TeamInvite[]>(`/teams/${team.team_id}/invites`) : [],
-        admin ? getAlerts(team.team_id) : null,
+        admin ? api<Alerts>(`/teams/${team.team_id}/alerts`) : null,
       ])
     : [[], [], null];
   return (
@@ -43,11 +43,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <span className="text-sm text-fg2">Team</span>
           <nav aria-label="Team" className="flex flex-wrap gap-1.5">
-            {/* Plain links: Next 15.5 sometimes fetches a same-page query change and never shows it. */}
             {me.teams.map((t) => (
-              <a key={t.team_id} href={`/settings?team_id=${t.team_id}`} aria-current={t === team ? "true" : undefined} className={tab(t === team)}>
+              <Link key={t.team_id} href={`/settings?team_id=${t.team_id}`} aria-current={t === team ? "true" : undefined} className={tab(t === team)}>
                 {t.name}
-              </a>
+              </Link>
             ))}
           </nav>
         </div>

@@ -14,9 +14,9 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import SessionLocal, get_mongo, get_redis
-from app.routers.pr_gate import normalize_repo_url
 from app.services import cache, github, pr_gate_engine
 from app.services.pr_gate_engine import stage2
+from app.services.queries import normalize_repo_url
 
 SECRET = "hook-secret"
 FILES = "https://api.github.com/repos/acme/api-gateway/pulls/7/files"
@@ -1027,3 +1027,37 @@ async def test_monorepo_services_only_review_manifests_under_their_root_path(cli
     # service 1 has root_path '' = the whole repository
     both = sorted(x["dep_name"] for x in await review_rows(client, auth, 1))
     assert both == ["rootdep", "webdep"]
+
+
+@respx.mock
+async def test_webhook_matches_services_by_repository_id(client, auth, reseed):
+    old, new = "https://github.com/acme/api-gateway", "https://github.com/acme/renamed"
+    async with SessionLocal() as s, s.begin():
+        await s.execute(text("UPDATE service SET github_repo_id = 555 WHERE service_id = 1"))
+    files("flask")
+
+    def event(repo_id: int, url: str, installation: int = 99) -> dict:
+        body = payload(repo=url)
+        body["repository"]["id"] = repo_id
+        body["installation"]["id"] = installation
+        return body
+
+    # another repository now lives at the old URL: not this service's PR
+    assert (await post(client, event(999, old))).json()["data"] == {"skipped": True}
+    renamed = (await post(client, event(555, new))).json()["data"]
+    assert renamed["pr_number"] == 7, renamed
+    async with SessionLocal() as s:
+        url = await s.execute(text("SELECT repo_url FROM service WHERE service_id = 1"))
+        assert url.scalar_one() == new
+        await s.execute(text("UPDATE service SET github_installation_id = 1234"))
+        await s.commit()
+    assert (await post(client, event(555, new, 99))).json()["data"] == {"skipped": True}
+
+
+async def test_vulnerable_dev_requirement_does_not_block(client, auth, reseed):
+    await mkpkg("pytest-vuln", cvss=9.8)
+    patch = "@@ -0,0 +1 @@\n+pytest-vuln==1.0.0"
+    with respx.mock(assert_all_called=False) as router:
+        router.get(FILES).respond(200, json=[{"filename": "requirements/test.txt", "patch": patch}])
+        got = await review(client, auth)
+    assert got["verdict"] == "PASS" and got["deps"] == []

@@ -7,7 +7,6 @@ from typing import Any
 import httpx
 import structlog
 from cvss import CVSS3, CVSS4, CVSSError
-from packaging.version import InvalidVersion, Version
 from pymongo import ReplaceOne
 from pymongo.errors import PyMongoError
 from sqlalchemy import text
@@ -19,7 +18,7 @@ from app.models.mongo import osv_advisories
 from app.models.sql import Affects, Vulnerability
 from app.services.http import request
 from app.services.manifest_parser import PkgRef, normalize_pypi
-from app.services.queries import chunks
+from app.services.queries import chunks, version_key
 
 log = structlog.get_logger()
 
@@ -124,12 +123,10 @@ def fixed_in(osv: dict[str, Any], ref: PkgRef) -> str | None:
     deliberately no fallback to an arbitrary fix.
     """
     want = normalize_pypi(ref.name) if ref.ecosystem == "pypi" else ref.name
-    try:
-        cur = Version(_osv_version(ref))
-    except InvalidVersion:
+    cur = version_key(ref.version, ref.ecosystem)
+    if not cur[0]:
         return None
-    above: list[Version] = []
-    raw: dict[Version, str] = {}
+    above: list[tuple[tuple[int, Any], str]] = []
     for aff in osv.get("affected", []):
         pkg = aff.get("package", {})
         name = normalize_pypi(pkg.get("name", "")) if ref.ecosystem == "pypi" else pkg.get("name")
@@ -139,14 +136,12 @@ def fixed_in(osv: dict[str, Any], ref: PkgRef) -> str | None:
             if rng.get("type") not in ("ECOSYSTEM", "SEMVER"):
                 continue
             for event in rng.get("events", []):
-                try:
-                    ver = Version(event["fixed"]) if "fixed" in event else None
-                except InvalidVersion:
+                if "fixed" not in event:
                     continue
-                if ver is not None and ver > cur:
-                    above.append(ver)
-                    raw[ver] = event["fixed"]
-    return raw[min(above)] if above else None
+                key = version_key(event["fixed"], ref.ecosystem)
+                if key[0] and key > cur:
+                    above.append((key, event["fixed"]))
+    return min(above)[1] if above else None
 
 
 async def upsert_advisories(

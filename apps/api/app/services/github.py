@@ -4,6 +4,7 @@ import base64
 import re
 import time
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -11,7 +12,12 @@ import structlog
 
 from app.config import settings
 from app.services import http
-from app.services.manifest_parser import LOCKFILES, parse_manifest
+from app.services.manifest_parser import (
+    INCLUDE,
+    LOCKFILES,
+    expand_requirements,
+    parse_manifest,
+)
 from app.services.queries import normalize_repo_url
 
 log = structlog.get_logger()
@@ -92,9 +98,20 @@ async def user_can_write(
     return role.json().get("permission") in ("write", "admin")  # "maintain" is reported as write
 
 
+# requirements-dev.txt, test-requirements.txt, requirements/tests.txt & co. are not production
+# dependencies. Whole words only: requirements-latest.txt and device.txt are production files.
+DEV_MARKERS = frozenset({"dev", "devel", "development", "test", "tests", "testing"})
+
+
+def is_dev(filename: str) -> bool:
+    stem = filename.rsplit("/", 1)[-1].lower().rsplit(".", 1)[0]
+    return not DEV_MARKERS.isdisjoint(re.split(r"[^a-z0-9]+", stem))
+
+
 def ecosystem_of(filename: str) -> str | None:
     base = filename.rsplit("/", 1)[-1].lower()
-    if base.startswith("requirements") and base.endswith(".txt"):
+    in_dir = filename.lower().split("/")[-2:-1] == ["requirements"]  # requirements/prod.txt
+    if base.endswith(".txt") and (base.startswith("requirements") or in_dir):
         return "pypi"
     return MANIFESTS.get(base)
 
@@ -196,6 +213,39 @@ def added_deps(filename: str, patch: str) -> list[tuple[str, str, str]]:
         return []
 
 
+async def included_deps(
+    client: httpx.AsyncClient, full_name: str, f: dict, headers: dict[str, str]
+) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """(deps, notes) of the files that '+' lines of a requirements patch newly include."""
+    name = f["filename"]
+    lines = [ln[1:].strip() for ln in (f.get("patch") or "").splitlines() if ln.startswith("+")]
+    includes = [m for ln in lines if (m := INCLUDE.match(ln))]
+    if not includes:
+        return [], []
+    unchecked = [f"{name}: {m[0]} is not inspected" for m in includes]
+    ref = httpx.URL(f.get("contents_url", "")).params.get("ref")
+    requirements = [m[0] for m in includes if m[1] in ("-r", "--requirement")]
+    if not ref or len(requirements) != len(includes):  # new constraints re-pin unseen lines
+        return [], unchecked
+
+    async def read(target: str) -> str | None:
+        url = f"{API}/repos/{full_name}/contents/{quote(target)}"
+        try:
+            return await _file_at(client, url, headers, ref=ref)
+        except (TooLarge, httpx.HTTPError):
+            return None
+
+    content, unread = await expand_requirements("\n".join(requirements), name, read)
+    notes = [f"{name}: included {t} could not be read, not inspected" for t in unread]
+    try:
+        found = [("pypi", p.name, p.version) for p in parse_manifest("pypi", content)]
+    except ValueError:
+        return [], notes or unchecked
+    if len(found) > MAX_ADDED_PER_FILE:
+        notes.append(f"{name}: only the first {MAX_ADDED_PER_FILE} included packages inspected")
+    return found[:MAX_ADDED_PER_FILE], notes
+
+
 async def _merge_base(
     client: httpx.AsyncClient, full_name: str, number: int, headers: dict[str, str]
 ) -> str | None:
@@ -244,7 +294,7 @@ async def pr_added_deps(
             name, patch = f["filename"], f.get("patch")
             if not name.startswith(prefix):  # another service's root_path in a monorepo
                 continue
-            if f.get("status") == "removed":
+            if f.get("status") == "removed" or is_dev(name):
                 continue
             base = name.rsplit("/", 1)[-1].lower()
             if base in FULL_FILE_ECOSYSTEM:
@@ -255,6 +305,10 @@ async def pr_added_deps(
                 notes.append(f"{name}: diff too large for GitHub to include, not inspected")
             else:
                 deps.extend(added_deps(name, patch or ""))
+                if ecosystem_of(name) == "pypi":
+                    found, note = await included_deps(client, full_name, f, headers)
+                    deps += found
+                    notes += note
         if len(batch) < FILES_PER_PAGE:
             break
     else:

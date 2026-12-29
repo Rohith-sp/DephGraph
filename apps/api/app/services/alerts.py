@@ -23,7 +23,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, get_redis
 from app.services import github, http
-from app.services.queries import LATEST, REPO_URL_SQL, rows
+from app.services.queries import LATEST, REPO_URL_SQL, not_waived, rows
 
 log = structlog.get_logger()
 MAX_WRITES = 20  # GitHub writes (issue / comment / state change) per run
@@ -60,10 +60,7 @@ TO_OPEN = f"""
       AND NOT {_SKIPPED.format(repo=f"substr({REPO_URL_SQL}, 20)")}
       AND array_position({_SEVERITIES}, v.severity) >= array_position({_SEVERITIES}, t.alert_min_severity)
       AND ai.state IS DISTINCT FROM 'open' AND ai.state IS DISTINCT FROM 'opening'
-      AND NOT EXISTS (
-        SELECT 1 FROM waived_for w
-        WHERE w.vuln_id = v.vuln_id AND w.service_id = s.service_id
-          AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))
+      AND {not_waived('v.vuln_id', 's.service_id')}
     GROUP BY s.service_id, s.name, s.repo_url, s.github_installation_id, v.vuln_id, v.osv_id,
              v.severity, ai.issue_number, ai.repo
     ORDER BY array_position({_SEVERITIES}, v.severity) DESC, s.service_id, v.vuln_id
@@ -85,10 +82,7 @@ TO_CLOSE = f"""
         JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
         JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
         WHERE l.service_id = ai.service_id AND a.vuln_id = ai.vuln_id
-          AND NOT EXISTS (
-            SELECT 1 FROM waived_for w
-            WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
-              AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))))
+          AND {not_waived('a.vuln_id', 'l.service_id')}))
     ORDER BY ai.alert_id
     LIMIT :n"""
 

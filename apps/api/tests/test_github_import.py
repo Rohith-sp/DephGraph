@@ -13,14 +13,17 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import SessionLocal, get_mongo
+from app.routers import services
 from app.services import github, github_import
+from app.services.queries import normalize_repo_url
 from tests.github_app import API, configure_app, installed, not_installed
 from tests.test_pr_gate import SECRET, post
 from tests.test_pr_gate_queue import CRON, make_due, row
 from tests.upstream import mock_upstreams
 
 FIXTURES = Path(__file__).parent / "fixtures"
-REQS = (FIXTURES / "requirements_flask.txt").read_text()
+# without its `-r base.txt`: these tests serve one file, and an unreadable include fails an import
+REQS = (FIXTURES / "requirements_flask.txt").read_text().replace("-r base.txt\n", "")
 REPO = "acme/api-gateway"  # seeded service 1 (team 1), root_path ''
 SHA = "a" * 40
 
@@ -553,3 +556,94 @@ async def test_a_commit_overtaken_during_its_import_is_not_written(client, resee
     assert r.status_code == 200 and r.json()["data"] == {"services": 1, "imported": 0}
     assert await deployments(1) == before
     assert await scalar("SELECT count(*) FROM service_import") == 0  # a later push back may import
+
+
+async def test_included_requirements_are_imported(client, reseed):
+    before = await deployments(1)
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["requirements.txt"])
+        raw(router, "requirements.txt", "-r requirements/prod.txt\n")
+        raw(router, "requirements/prod.txt", REQS)
+        r = await post(client, push(["requirements/prod.txt"]), event="push", headers_extra=hdr())
+        assert r.json()["data"] == {"services": 1, "imported": 1}
+    assert await deployments(1) == before + 1
+    assert await scalar(
+        "SELECT count(*) FROM resolves_to WHERE service_id = 1 AND deploy_seq = :q", q=before + 1
+    )
+
+
+async def test_unreadable_include_keeps_the_last_deployment(client, reseed):
+    before = await deployments(1)
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["requirements.txt"])
+        raw(router, "requirements.txt", "-r requirements/prod.txt\n")
+        router.get(f"{API}/repos/{REPO}/contents/requirements/prod.txt").respond(404)
+        r = await post(client, push(), event="push", headers_extra=hdr())
+        assert r.json()["data"] == {"services": 1, "imported": 0}
+    assert await deployments(1) == before
+    assert await scalar("SELECT count(*) FROM service_import WHERE service_id = 1") == 0
+
+
+async def test_unread_constraints_do_not_fail_the_import(client, reseed):
+    before = await deployments(1)
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["requirements.txt"])
+        raw(router, "requirements.txt", "-c https://releases.example.org/upper.txt\n" + REQS)
+        r = await post(client, push(), event="push", headers_extra=hdr())
+        assert r.json()["data"] == {"services": 1, "imported": 1}
+    assert await deployments(1) == before + 1
+
+
+async def test_add_service_returns_why_the_import_failed(monkeypatch):
+    why = "requirements.txt includes requirements/prod.txt, which could not be read"
+
+    async def failed(session, service_id):
+        return {"status": "failed", "error": why}
+
+    monkeypatch.setattr(github_import, "import_default_branch", failed)
+    assert await services._import(None, 1) == {"import_status": "failed", "import_error": why}
+
+
+async def test_push_stores_a_renamed_repository_url(client, reseed):
+    await run_sql("UPDATE service SET github_repo_id = 111 WHERE service_id = 1")
+    body = push(["README.md"])
+    body["repository"]["html_url"] = "https://github.com/Acme/Renamed"
+    r = await post(client, body, event="push", headers_extra=hdr())
+    assert r.status_code == 200, r.text
+    url = await scalar("SELECT repo_url FROM service WHERE service_id = 1")
+    assert url == normalize_repo_url("https://github.com/Acme/Renamed")
+
+
+async def test_pr_gate_inspects_a_newly_included_file():
+    with mock_upstreams() as router:
+        router.get(f"{API}/repos/{REPO}/contents/extra.txt").respond(200, text="flask==2.0.1\n")
+        f = {
+            "filename": "requirements.txt",
+            "patch": "@@ -0,0 +1 @@\n+-r extra.txt",
+            "contents_url": f"{API}/repos/{REPO}/contents/requirements.txt?ref={SHA}",
+        }
+        async with httpx.AsyncClient() as http_client:
+            deps, notes = await github.included_deps(http_client, REPO, f, {})
+    assert deps == [("pypi", "flask", "2.0.1")] and notes == []
+
+
+@pytest.mark.parametrize(
+    "name, dev",
+    [
+        ("requirements-dev.txt", True),
+        ("test-requirements.txt", True),
+        ("requirements/tests.txt", True),
+        ("requirements.testing.txt", True),
+        ("requirements-latest.txt", False),  # "test" inside a word is not a dev marker
+        ("requirements/device.txt", False),
+        ("requirements.txt", False),
+    ],
+)
+def test_dev_files_are_named_by_whole_words(name, dev):
+    assert github.is_dev(name) is dev

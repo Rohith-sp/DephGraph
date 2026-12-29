@@ -28,6 +28,7 @@ from app.services.queries import (
     LATEST,
     PRUNABLE_SQL,
     json_rows,
+    not_waived,
     require_service,
     rows,
     team_params,
@@ -61,10 +62,7 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
               JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
               LEFT JOIN affects a ON (a.package_id, a.version_string)
                                    = (r.package_id, r.version_string)
-                                 AND NOT EXISTS (
-                                   SELECT 1 FROM waived_for w
-                                   WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
-                                     AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))
+                                 AND {not_waived('a.vuln_id', 'l.service_id')}
               LEFT JOIN vulnerability v ON v.vuln_id = a.vuln_id)
             SELECT s.service_id, s.team_id, t.name AS team_name, s.name, s.repo_url, s.root_path,
                    {language_sql("(SELECT l.deploy_seq FROM latest l WHERE l.service_id = s.service_id)")},
@@ -113,6 +111,7 @@ async def service_graph(
                 "SELECT n.package_id || '@' || n.version AS id, n.*, "
                 "(SELECT a.fixed_in FROM affects a JOIN vulnerability v USING (vuln_id) "
                 " WHERE (a.package_id, a.version_string) = (n.package_id, n.version) "
+                f" AND {not_waived('a.vuln_id', ':s')} "
                 " ORDER BY v.cvss_score DESC NULLS LAST, v.vuln_id LIMIT 1) AS fixed_in, "
                 "(SELECT bool_or(o.is_live) FROM observes o WHERE (o.service_id, o.deploy_seq, "
                 " o.package_id, o.version_string) = (:s, :q, n.package_id, n.version)) AS running "
@@ -262,22 +261,22 @@ async def create_service(
     except IntegrityError:
         raise HTTPException(409, DUPLICATE) from None
     await cache.bump([body.team_id])
-    return ok({**created, "import_status": await _import(session, created["service_id"])})
+    return ok({**created, **await _import(session, created["service_id"])})
 
 
-async def _import(session: DbSession, service_id: int) -> str | None:
+async def _import(session: DbSession, service_id: int) -> dict[str, str | None]:
     """Import the service's default branch; the outcome, never an error: registering the service
     must succeed even when GitHub or the raw store is down (a later push or reinstall retries)."""
     if not github.configured():
-        return None
+        return {"import_status": None}
     try:
         done = await github_import.import_default_branch(session, service_id)
         if done["status"] == "imported" and not done["manifests"]:
-            return "no_manifest"
-        return str(done["status"])
+            return {"import_status": "no_manifest"}
+        return {"import_status": str(done["status"]), "import_error": done.get("error")}
     except Exception:  # noqa: BLE001 -- see docstring
         log.exception("initial_import_failed", service=service_id)
-        return "failed"
+        return {"import_status": "failed"}
 
 
 async def _admin_service(session: DbSession, service_id: int, member: CurrentMember) -> int:
@@ -319,9 +318,7 @@ async def update_service(
     except IntegrityError:
         raise HTTPException(409, DUPLICATE) from None
     await cache.bump([team_id])
-    return ok(
-        {**updated[0], "import_status": await _import(session, service_id) if moved else None}
-    )
+    return ok({**updated[0], **(await _import(session, service_id) if moved else {})})
 
 
 @router.delete("/{service_id}", response_model=Envelope[Done])

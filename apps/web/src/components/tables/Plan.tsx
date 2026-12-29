@@ -12,18 +12,24 @@ interface Row {
   saved: { plan: number; seq: number; status: ActionStatus } | null; // its place in the team's saved plan
 }
 
+// The plan does not say which pull requests exist, so those opened in this tab are remembered here
+// (written only in the browser). A full reload forgets them; opening again returns the same PR.
+const opened = new Map<string, string>();
+
 /** One button per service whose own manifest can be edited; it turns into a link to the pull request. */
 function FixPrs({ step }: { step: RemediationStep }) {
-  const [urls, setUrls] = useState<Record<number, string>>({});
+  const [, setOpened] = useState(0);
   const [busy, setBusy] = useState<number | null>(null);
   const targets = step.targets.filter((t) => t.can_open_pr);
+  const key = (id: number) => `${id} ${step.package_id} ${step.to_version}`;
   if (targets.length === 0) return null;
   const open = async (id: number) => {
     setBusy(id);
     const r = await openFixPr(id, step.package_id);
     setBusy(null);
     if (!r.ok) return void toast.error(r.error);
-    setUrls((prev) => ({ ...prev, [id]: r.value.url }));
+    opened.set(key(id), r.value.url);
+    setOpened((n) => n + 1);
     if (!r.value.created) toast.success("This pull request was already open");
     else if (r.value.needs_lockfile) toast.warning("Pull request opened. Update the lockfile on its branch before you merge.");
     else toast.success("Pull request opened");
@@ -31,8 +37,8 @@ function FixPrs({ step }: { step: RemediationStep }) {
   return (
     <div className="order-last col-span-full flex flex-wrap gap-2">
       {targets.map((t) =>
-        urls[t.service_id] ? (
-          <a key={t.service_id} href={urls[t.service_id]} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
+        opened.has(key(t.service_id)) ? (
+          <a key={t.service_id} href={opened.get(key(t.service_id))} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
             View pull request for {t.name}
           </a>
         ) : (

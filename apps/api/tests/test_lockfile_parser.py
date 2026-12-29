@@ -66,7 +66,6 @@ def test_yarn_v1_and_berry():
     assert got == {("@babel/core", "7.2.0"), ("lodash", "4.17.21")}
     assert lock("npm", "yarn_berry.lock", "yarn.lock") == {
         ("lodash", "4.17.21"): True,
-        ("@babel/helper", "7.2.0"): False,
     }
 
 

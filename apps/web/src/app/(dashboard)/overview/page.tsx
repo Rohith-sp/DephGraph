@@ -9,7 +9,7 @@ import type { Mood } from "@/components/mascot/MascotArt";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, getMe } from "@/lib/api";
-import { planTotal } from "@/lib/plan";
+import { FINDING, planTotal } from "@/lib/plan";
 import { SEVERITIES, sevColor, severityName } from "@/lib/severity";
 import type { RemediationStep, RiskPoint, Service, StatsOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -125,7 +125,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
       mood={stats.critical_vulns > 0 ? "worried" : "happy"}
       finds
       title={`Upgrade ${step.package} first`}
-      text={`One upgrade clears ${step.new_coverage} of the ${team.name} team’s ${total} open findings (a finding is one vulnerability in one service). Move it from ${step.from_version.replace(/, ([^,]*)$/, " and $1")} to ${step.to_version} in ${step.services_affected.join(", ").replace(/, ([^,]*)$/, " and $1")}.`}
+      text={`One upgrade clears ${step.new_coverage} of the ${team.name} team’s ${total} open findings. ${FINDING}. Move it from ${step.from_version.replace(/, ([^,]*)$/, " and $1")} to ${step.to_version} in ${step.services_affected.join(", ").replace(/, ([^,]*)$/, " and $1")}.`}
       action={{ href: `/remediation?team_id=${team.team_id}`, label: "Open the plan" }}
       lines={["Start with this one.", "Press the button to see the whole plan."]}
     >

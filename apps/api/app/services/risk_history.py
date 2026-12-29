@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import Member
-from app.services.queries import LATEST, json_rows, team_params
+from app.services.queries import LATEST, json_rows, not_waived, team_params
 
 DAYS = 90
 
@@ -19,10 +19,7 @@ WITH {LATEST}, open AS (
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
   JOIN vulnerability v ON v.vuln_id = a.vuln_id
-  WHERE {service} AND NOT EXISTS (
-    SELECT 1 FROM waived_for w
-    WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
-      AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE)))
+  WHERE {service} AND {not_waived('a.vuln_id', 'l.service_id')})
 SELECT t.team_id, CURRENT_DATE AS day, COUNT(o.vuln_id) AS open_findings,
        COUNT(o.vuln_id) FILTER (WHERE o.severity = 'CRITICAL') AS critical_findings
 FROM team t LEFT JOIN open o ON o.team_id = t.team_id

@@ -9,6 +9,7 @@ from sqlalchemy import text
 from app.database import SessionLocal, get_mongo, get_redis
 from app.models.mongo import ensure_indexes
 from app.routers import ingest
+from app.schemas.ingest import IngestRequest
 from app.services import cache, osv_fetcher
 from tests.upstream import mock_upstreams
 
@@ -453,3 +454,26 @@ async def test_store_raw_is_idempotent_upsert():
     coll = get_mongo()["osv_advisories"]
     assert await coll.count_documents({"osv_id": "GHSA-x"}) == 1
     assert (await coll.find_one({"osv_id": "GHSA-x"}))["raw_osv"]["summary"] == "two"
+
+
+async def test_packages_are_locked_in_ecosystem_order(client, reseed, monkeypatch):
+    """Two imports listing the same ecosystems in different file order must not deadlock."""
+    locked = []
+    real = ingest._upsert_packages
+
+    async def record(session, ecosystem, parsed):
+        locked.append(ecosystem)
+        return await real(session, ecosystem, parsed)
+
+    monkeypatch.setattr(ingest, "_upsert_packages", record)
+    bodies = [
+        IngestRequest(service_id=1, ecosystem=eco, content=content, filename=name)
+        for eco, content, name in [
+            ("pypi", "flask==2.0.0\n", "requirements.txt"),
+            ("npm", '{"dependencies": {"lodash": "4.17.21"}}', "package.json"),
+        ]
+    ]
+    with mock_upstreams():
+        async with SessionLocal() as session:
+            await ingest.ingest_many(session, bodies)
+    assert locked == ["npm", "pypi"]

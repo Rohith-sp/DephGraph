@@ -5,6 +5,7 @@ import zlib
 import numpy as np
 import pytest
 import respx
+from redis.exceptions import RedisError
 from sqlalchemy import text
 
 from app.config import settings
@@ -278,3 +279,17 @@ async def test_package_without_description_loses_its_embedding(fake_model, resee
     await cluster_engine.recompute()
     assert await emb.count_documents({"package_id": pid}) == 0
     assert await emb.count_documents({}) > 0
+
+
+@respx.mock
+async def test_recompute_dispatches_when_redis_is_down(
+    client, auth, dispatch_configured, monkeypatch
+):
+    async def down(*_):
+        raise RedisError("down")
+
+    monkeypatch.setattr(get_redis(), "exists", down)
+    installed("acme/dephgraph")
+    respx.post(DISPATCH).respond(204)
+    r = await client.post("/clusters/recompute", headers=auth)
+    assert r.status_code == 202 and r.json()["data"]["status"] == "dispatched", r.text

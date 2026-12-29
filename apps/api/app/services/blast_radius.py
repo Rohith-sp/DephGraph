@@ -9,16 +9,17 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import cache
-from app.services.queries import Rows, latest_seq, rows
+from app.services.queries import Rows, latest_seq, not_waived, rows
 
-NODES_SQL = """
+NODES_SQL = f"""
         SELECT rt.package_id, p.name, p.ecosystem, rt.version_string AS version, rt.depth,
                rt.is_direct,
                (SELECT count(*) FROM affects a WHERE (a.package_id, a.version_string)
-                  = (rt.package_id, rt.version_string)) AS vuln_count,
+                  = (rt.package_id, rt.version_string)
+                  AND {not_waived("a.vuln_id", ":s")}) AS vuln_count,
                (SELECT max(v.cvss_score) FROM affects a JOIN vulnerability v USING (vuln_id)
                 WHERE (a.package_id, a.version_string) = (rt.package_id, rt.version_string)
-               ) AS max_cvss
+                  AND {not_waived("a.vuln_id", ":s")}) AS max_cvss
         FROM resolves_to rt JOIN package p ON p.package_id = rt.package_id
         WHERE rt.service_id = :s AND rt.deploy_seq = :q
         ORDER BY rt.depth, p.name
@@ -103,13 +104,14 @@ async def compute(session: AsyncSession, service_id: int) -> dict[str, Any]:
     paths = shortest_paths(nodes, edges)
     hits = await rows(
         session,
-        """
+        f"""
         SELECT rt.package_id, rt.version_string AS version, v.vuln_id, v.osv_id, v.severity,
                v.cvss_score
         FROM resolves_to rt
         JOIN affects a ON (a.package_id, a.version_string) = (rt.package_id, rt.version_string)
         JOIN vulnerability v ON v.vuln_id = a.vuln_id
         WHERE rt.service_id = :s AND rt.deploy_seq = :q
+          AND {not_waived("v.vuln_id", "rt.service_id")}
         ORDER BY v.cvss_score DESC NULLS LAST, v.vuln_id
         """,
         s=service_id,

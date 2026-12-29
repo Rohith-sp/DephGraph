@@ -312,8 +312,17 @@ def _groups(docs: list[dict[str, Any]]) -> tuple[list[list[ParsedPackage]], list
         ),
         None,
     )
+    package_json = next(
+        (d["raw_content"] for d in docs if d.get("filename", "").lower() == "package.json"), None
+    )
     per_doc = [
-        parse_manifest(d["ecosystem"], d["raw_content"], d.get("filename", ""), pyproject=pyproject)
+        parse_manifest(
+            d["ecosystem"],
+            d["raw_content"],
+            d.get("filename", ""),
+            pyproject=pyproject,
+            package_json=package_json,
+        )
         for d in docs
     ]
     by_ecosystem: dict[str, list[tuple[bool, list[ParsedPackage]]]] = {}
@@ -370,7 +379,8 @@ async def _project_many(
                 session, service_id, None
             )  # deleted since the first check -> 404
             inserted = 0
-            for g in groups:
+            # ecosystem order (names are sorted within): one global lock order, no deadlocks
+            for g in sorted(groups, key=lambda g: g.ecosystem):
                 g.refs, new = await _upsert_packages(session, g.ecosystem, g.parsed)
                 inserted += new
             refs = [r for g in groups for r in g.refs]

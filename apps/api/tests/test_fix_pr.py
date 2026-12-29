@@ -470,3 +470,29 @@ async def test_plan_flags_the_version_and_keeps_saved_actions(
     got = await planned()
     assert (got["to_version"], got["to_version_vulns"]) == ("99.0", ["NEW-2"])
     assert got["to_version_checked"] and got["plan_id"] == r.json()["data"]["plan_id"]
+
+
+async def test_pin_in_an_included_file_is_named(client, auth, monkeypatch, target):
+    configure_app(monkeypatch)
+    sid, step = target
+    body = {"service_id": sid, "package_id": step["package_id"]}
+    with respx.mock as gh:
+        github_repo(gh, "-r base.txt\n")
+        gh.get(f"{URL}/contents/api/base.txt").respond(200, text=f"{step['package']}==0.0.1\n")
+        r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+    assert r.status_code == 422, r.text
+    assert "pinned in api/base.txt" in r.json()["error"]
+
+
+async def test_includes_mean_conflicts_were_not_checked(client, auth, monkeypatch, target):
+    configure_app(monkeypatch)
+    sid, step = target
+    body = {"service_id": sid, "package_id": step["package_id"]}
+    with respx.mock as gh:
+        github_repo(gh, f"-r base.txt\n{step['package']}==0.0.1\n")
+        gh.post(f"{URL}/git/refs").respond(201, json={})
+        gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+        pr = gh.post(f"{URL}/pulls").respond(201, json={"html_url": "https://github.com/pr/1"})
+        r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+    assert r.status_code == 201, r.text
+    assert "was not checked" in json.loads(pr.calls[0].request.content)["body"]

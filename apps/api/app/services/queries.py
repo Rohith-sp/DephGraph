@@ -35,12 +35,36 @@ def normalize_repo_url(url: str) -> str:
     return re.sub(_REPO_URL_TAIL, "", re.sub(r"^http://", "https://", url.strip().lower()))
 
 
-def version_key(v: str) -> tuple[int, Version | str]:
-    """Sort key: real versions in order, after anything that does not parse as one."""
-    try:
-        return (1, Version(v))
-    except InvalidVersion:
+# semver as real data writes it: leading "v", missing minor/patch, build metadata ignored
+_SEMVER = re.compile(r"v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?")
+
+
+def version_key(v: str, ecosystem: str = "pypi") -> tuple[int, Any]:
+    """Sort key: real versions in order, after anything that does not parse as one. PEP 440 for
+    pypi, semver precedence (so Go pseudo-versions too) for the others. Compare keys of one
+    ecosystem only."""
+    if ecosystem == "pypi":
+        try:
+            return (1, Version(v))
+        except InvalidVersion:
+            return (0, v)
+    if not (m := _SEMVER.fullmatch(v)):
         return (0, v)
+    release = tuple(int(x or 0) for x in m.group(1, 2, 3))
+    # a prerelease sorts before its release; numeric identifiers before alphanumeric ones
+    pre = tuple(
+        (0, int(p), "") if p.isdigit() else (1, 0, p) for p in (m[4].split(".") if m[4] else ())
+    )
+    return (1, (release, not pre, pre))
+
+
+def not_waived(vuln: str, service: str) -> str:
+    """SQL condition: no active waiver covers the finding (`vuln`, `service`: columns or binds)."""
+    return (
+        f"NOT EXISTS (SELECT 1 FROM waived_for w WHERE w.vuln_id = {vuln} "
+        f"AND w.service_id = {service} "
+        "AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))"
+    )
 
 
 def chunks(items: list[Any]) -> Iterator[list[Any]]:
@@ -117,10 +141,7 @@ async def open_vuln_rows(session: AsyncSession, team_id: int) -> Rows:
         JOIN vulnerability v ON v.vuln_id = a.vuln_id
         JOIN package p ON p.package_id = a.package_id
         WHERE s.team_id = :team_id
-          AND NOT EXISTS (
-            SELECT 1 FROM waived_for w
-            WHERE w.vuln_id = v.vuln_id AND w.service_id = s.service_id
-              AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE))
+          AND {not_waived('v.vuln_id', 's.service_id')}
         ORDER BY s.service_id, p.name, v.vuln_id
         """,
         team_id=team_id,

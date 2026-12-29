@@ -3,12 +3,15 @@ the API only dispatches the `cluster.yml` GitHub Actions workflow (app/jobs/clus
 """
 
 import httpx
+import structlog
 from fastapi import HTTPException
+from redis.exceptions import RedisError
 
 from app.config import settings
 from app.database import get_redis
 from app.services import github, http
 
+log = structlog.get_logger()
 LOCK_KEY = "dephgraph:lock:cluster_recompute"  # held by the job while it runs
 WORKFLOW = "cluster.yml"
 REF = "main"
@@ -16,8 +19,11 @@ REF = "main"
 
 async def trigger() -> str:
     """ "already_running" when the job holds the lock, else "dispatched"; 503 when not configured."""
-    if await get_redis().exists(LOCK_KEY):
-        return "already_running"
+    try:
+        if await get_redis().exists(LOCK_KEY):
+            return "already_running"
+    except (RedisError, OSError) as e:  # the job takes the lock itself, so dispatching is safe
+        log.warning("cluster_lock_read_failed", error=str(e))
     if not (github.configured() and settings.github_repository):
         raise HTTPException(
             503,

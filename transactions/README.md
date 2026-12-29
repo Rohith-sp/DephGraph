@@ -296,6 +296,8 @@ S1:  r1(X) w1(X) r1(Y) w1(Y) c1  r2(Y) r2(X) c2
 ```mermaid
 graph LR
     T1 -->|"X, Y"| T2
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    class T1,T2 app
 ```
 
 No cycle. S1 is serial (T1 then T2), so it is correct by definition: the planner sees the new
@@ -317,6 +319,8 @@ The OSV sync has started (it read X), then the planner runs completely, then the
 ```mermaid
 graph LR
     T2 -->|"X, Y"| T1
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    class T1,T2 app
 ```
 
 No cycle, so S2 is **conflict serializable**. Swapping adjacent non-conflicting operations
@@ -345,6 +349,8 @@ S3:  r1(X) w1(X) r2(Y) r2(X) c2 r1(Y) w1(Y) c1
 graph LR
     T1 -->|"X: w1 before r2"| T2
     T2 -->|"Y: r2 before w1"| T1
+    classDef risk fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class T1,T2 risk
 ```
 
 The graph has the cycle T1 → T2 → T1, so S3 is **not conflict serializable**. No serial order gives
@@ -607,6 +613,8 @@ The **wait-for graph** at t = 3 s (an edge Ti → Tj means "Ti waits for a lock 
 graph LR
     A["A: OSV sync (T1)"] -->|"wants X lock on VULNERABILITY 900, held by B"| B["B: planner (T2)"]
     B -->|"wants X lock on AFFECTS (900,100,'2.14.1'), held by A"| A
+    classDef risk fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class A,B risk
 ```
 
 The graph has a cycle, so there is a deadlock. InnoDB's section from `SHOW ENGINE INNODB STATUS`

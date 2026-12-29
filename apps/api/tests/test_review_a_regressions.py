@@ -90,6 +90,12 @@ async def test_service_list_counts_honour_waivers_like_overview(client, auth, re
         )
     await cache.bump(catalog=True)  # direct SQL, not an API write
     assert (await vulns())[0] == 0
+    blast = (await client.get("/blast-radius/1", headers=auth)).json()["data"]
+    assert (blast["total_vulns"], blast["vulnerable_packages"]) == (0, [])
+    nodes = (await client.get("/services/1/graph", headers=auth)).json()["data"]["nodes"]
+    assert nodes and all(
+        (n["vuln_count"], n["max_cvss"], n["fixed_in"]) == (0, None, None) for n in nodes
+    )
     listed = (await client.get("/vulnerabilities?page_size=100", headers=auth)).json()["data"]
     overview = (await client.get("/stats/overview", headers=auth)).json()["data"]
     assert listed["total"] == overview["open_vulns"]

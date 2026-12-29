@@ -23,9 +23,7 @@ from app.schemas.analysis import VerdictOut
 from app.schemas.common import BigId, Envelope, ok
 from app.services import cache, github, github_import, pr_gate_engine, pr_gate_queue
 from app.services.queries import (
-    REPO_URL_SQL,
     lock_service,
-    normalize_repo_url,
     require_service,
     rows,
 )
@@ -146,7 +144,8 @@ async def process(payload: dict[str, Any], delivery_id: str, started: float) -> 
         try:
             if github.configured() and install_id:
                 token = await _token(client, full_name, install_id)
-            verdict = await _evaluate_and_store(client, pr, number, full_name, html_url, token)
+            services = await _registered(payload["repository"].get("id"), html_url, install_id)
+            verdict = await _evaluate_and_store(client, pr, number, full_name, services, token)
             if verdict is None:
                 log.info("pr_gate_skipped", reason="repository not registered", **ctx)
                 return {"skipped": True}
@@ -187,22 +186,38 @@ async def _post_check_run(
         log.warning("check_run_failed", error=str(e), **ctx)
 
 
+async def _registered(
+    repo_id: int | None, html_url: str, install_id: int | None
+) -> list[dict[str, Any]]:
+    """The services this repository's PR is for, matched exactly as a push is (repository id first).
+    A renamed or transferred repository also gets its new URL stored."""
+    async with SessionLocal() as session:
+        ids = [
+            s["service_id"]
+            for s in await github_import._services(session, repo_id, html_url, install_id)
+        ]
+        if not ids:
+            return []
+        await github_import.follow_rename(session, ids, repo_id, html_url)
+        async with session.begin():
+            return await rows(
+                session,
+                "SELECT service_id, name, team_id, root_path FROM service "
+                "WHERE service_id = ANY(:ids) ORDER BY service_id",
+                ids=ids,
+            )
+
+
 async def _evaluate_and_store(
     client: httpx.AsyncClient,
     pr: dict[str, Any],
     number: int,
     full_name: str,
-    html_url: str,
+    services: list[dict[str, Any]],
     token: str | None,
 ) -> tuple[str, int, str, list[dict[str, Any]]] | None:
     """Review the PR for every service registered for the repo (None when none is):
     (worst verdict, highest stage, Check Run summary, per-dependency results)."""
-    async with SessionLocal() as session, session.begin():
-        services = await rows(
-            session,
-            f"SELECT service_id, name, team_id, root_path FROM service WHERE {REPO_URL_SQL} = :url ORDER BY service_id",
-            url=normalize_repo_url(html_url),
-        )
     if not services:
         return None
     # a monorepo's services each see only the manifests under their root_path ('' = whole repo)

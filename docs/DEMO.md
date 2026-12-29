@@ -19,13 +19,35 @@
 6. It saves everything to PostgreSQL in one step: either all of it is saved or none of it is. Findings are worked out from these tables.
 7. The dashboard shows SQL query results, limited to your teams.
 
-```text
-GitHub repo --(App reads files)--> API --> OSV.dev, deps.dev
-     |                              |
-     | push / PR webhook            +--> MongoDB     raw files and replies
-     v                              +--> PostgreSQL  relational data
-Web app (receives webhook) -------> API --> Check Run on the PR
-Browser <--> Web app <--> API <--> Redis (cache, rate limit)
+```mermaid
+flowchart TB
+    BR["Browser"]
+    GH["GitHub repo"]
+    WEB["Web app<br/>(receives webhook)"]
+    API["API"]
+    RD[("Redis<br/>(cache, rate limit)")]
+    OSV["OSV.dev, deps.dev"]
+    MG[("MongoDB<br/>raw files and replies")]
+    PG[("PostgreSQL<br/>relational data")]
+    CR["Check Run on the PR"]
+
+    GH -->|"App reads files"| API
+    GH -->|"push / PR webhook"| WEB
+    BR <--> WEB
+    WEB <--> API
+    API <--> RD
+    API --> OSV
+    API --> MG
+    API --> PG
+    API --> CR
+    classDef user fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    class BR user
+    class WEB,API app
+    class RD,MG,PG data
+    class GH,OSV,CR ext
 ```
 
 A webhook is a message GitHub sends when something happens. The web app checks its signature, answers at once, and passes it to the API.

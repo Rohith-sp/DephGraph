@@ -13,7 +13,14 @@ from app.schemas.analysis import BlastRadiusOut, SeverityCounts, VulnDetail, Vul
 from app.schemas.common import BigId, Envelope, Pagination, ok
 from app.services.blast_radius import get_blast_radius
 from app.services.cache import cached_json
-from app.services.queries import LATEST, MY_SERVICES, require_service, rows, team_params
+from app.services.queries import (
+    LATEST,
+    MY_SERVICES,
+    not_waived,
+    require_service,
+    rows,
+    team_params,
+)
 
 log = structlog.get_logger()
 router = APIRouter(dependencies=[Depends(get_current_user)], tags=["vulnerabilities"])
@@ -29,10 +36,7 @@ mine AS (
   FROM latest l
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
-  WHERE l.service_id IN ({MY_SERVICES}) AND NOT EXISTS (
-    SELECT 1 FROM waived_for w
-    WHERE w.vuln_id = a.vuln_id AND w.service_id = l.service_id
-      AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE)))"""
+  WHERE l.service_id IN ({MY_SERVICES}) AND {not_waived('a.vuln_id', 'l.service_id')})"""
 SELECT = """
 SELECT v.vuln_id, v.osv_id, v.title, v.severity, v.cvss_score, v.published_at,
   (SELECT COUNT(DISTINCT m.package_id) FROM mine m WHERE m.vuln_id = v.vuln_id)
@@ -122,8 +126,9 @@ async def get_vulnerability(
         "SELECT base.*, (SELECT coalesce(json_agg(json_build_object('package_id', p.package_id, "
         "'name', p.name, 'ecosystem', p.ecosystem, 'version', a.version_string, "
         "'fixed_in', a.fixed_in) ORDER BY p.name, a.version_string), '[]'::json)::text "
-        "FROM affects a JOIN package p ON p.package_id = a.package_id "
-        "WHERE a.vuln_id = base.vuln_id) AS affected FROM base",
+        "FROM (SELECT DISTINCT package_id, version_string, fixed_in FROM mine "
+        "WHERE mine.vuln_id = base.vuln_id) a JOIN package p ON p.package_id = a.package_id) "
+        "AS affected FROM base",
         id=vuln_id,
         **team_params(member),
     )

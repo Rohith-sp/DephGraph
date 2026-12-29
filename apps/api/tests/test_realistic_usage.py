@@ -121,6 +121,7 @@ def test_cargo_workspace_renames_and_non_registry_deps():
         "rand": "0.8",
         "regex": "1",
         "criterion": "0.5",
+        "serde": "1.0",  # [workspace.dependencies]
     }
 
 
@@ -128,7 +129,7 @@ def test_go_mod_replace_indirect_exclude_retract():
     assert pairs("go", GO_MOD) == {
         "github.com/gin-gonic/gin": ("v1.9.0", True),
         "github.com/bytedance/sonic": ("v1.8.0", False),
-        "golang.org/x/net": ("v0.10.0", True),
+        "golang.org/x/net": ("v0.11.0", True),  # replaced
         "github.com/old/pkg": ("v2.0.0+incompatible", True),
     }
 
@@ -157,7 +158,7 @@ async def test_four_ecosystems_across_four_services(client, auth, reseed):
     plan = [
         (1, "pypi", REQUIREMENTS, 7),
         (2, "npm", PACKAGE_JSON, 6),
-        (3, "cargo", CARGO, 4),
+        (3, "cargo", CARGO, 5),
         (4, "go", GO_MOD, 4),
     ]
     with quiet_upstreams():

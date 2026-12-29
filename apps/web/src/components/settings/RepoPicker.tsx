@@ -29,8 +29,8 @@ export function RepoPicker({ repos, teams }: Props) {
     start(async () => {
       const r = await addService(team, repo.url, "", "");
       if (!r.ok) return void toast.error(r.error);
-      const created = r.value as { service_id: number; import_status?: string | null };
-      toastImport(created.import_status, repo.full_name);
+      const created = r.value as { service_id: number; import_status?: string | null; import_error?: string | null };
+      toastImport(created.import_status, repo.full_name, created.import_error);
       router.push(`/services/${created.service_id}`);
     });
   };

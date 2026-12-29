@@ -36,7 +36,7 @@ export default async function VulnerabilitiesPage({ searchParams }: { searchPara
           </p>
         </div>
       ) : (
-        <VulnExplorer data={data} initial={query} complete={complete} services={services.filter((s) => s.vuln_count > 0 || s.service_id === query.service)} />
+        <VulnExplorer data={data} complete={complete} services={services.filter((s) => s.vuln_count > 0 || s.service_id === query.service)} />
       )}
     </>
   );

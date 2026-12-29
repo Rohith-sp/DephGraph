@@ -86,7 +86,10 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "package_id": s["package"],
                 "ecosystem": rs[0]["ecosystem"],
                 "from_version": ", ".join(
-                    sorted({r["version_string"] for r in rs}, key=version_key)
+                    sorted(
+                        {r["version_string"] for r in rs},
+                        key=lambda v: version_key(v, rs[0]["ecosystem"]),
+                    )
                 ),
                 "to_version": target.version,
                 "to_version_checked": target.checked,

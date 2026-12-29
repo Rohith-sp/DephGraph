@@ -17,7 +17,6 @@ export function ServiceActions({ serviceId, name, admin }: { serviceId: number; 
       const r = await rescan(serviceId);
       if (!r.ok) return void toast.error(r.error);
       toast.success(`Checked ${r.value.packages_scanned} packages against OSV.dev`);
-      router.refresh();
     });
   const remove = () =>
     start(async () => {

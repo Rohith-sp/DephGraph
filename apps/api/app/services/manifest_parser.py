@@ -1,10 +1,12 @@
 """Parse dependency manifests into (name, version, is_direct) rows."""
 
 import json
+import posixpath
 import re
 import tomllib
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Awaitable, Callable, Hashable, Iterable
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 import structlog
 import yaml
@@ -29,34 +31,128 @@ def normalize_pypi(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+# -r/-c/--requirement/--constraint <file>, with a space, "=" or nothing after the short forms
+INCLUDE = re.compile(r"(-r|-c|--requirement(?=[\s=])|--constraint(?=[\s=]))[\s=]*([^\s#]+)")
+MAX_INCLUDE_DEPTH, MAX_INCLUDES = 5, 20
+# comment lines wrapping an inlined constraints file, so the flattened text stays self-contained
+CONSTRAINTS_BEGIN, CONSTRAINTS_END = "#:constraints", "#:end-constraints"
+
+
+class UnreadIncludeError(ValueError):
+    """Nothing to report, but only because an included file was never read."""
+
+
+def _requirement_lines(content: str) -> list[str]:
+    return content.replace("\r\n", "\n").replace("\\\n", " ").splitlines()
+
+
+async def expand_requirements(
+    content: str, path: str, read: Callable[[str], Awaitable[str | None]]
+) -> tuple[str, list[str]]:
+    """Inline the files a requirements file includes, relative to the including file.
+
+    `path` is the file's repo path, `read` returns a repo file's text or None when it cannot.
+    Returns (flattened text, includes not read); an unread include keeps its line in the text.
+    """
+    unread: list[str] = []
+    seen = {(False, path)}
+
+    async def walk(text: str, path: str, depth: int, constraint: bool) -> list[str]:
+        out: list[str] = []
+        for line in _requirement_lines(text):
+            if not (m := INCLUDE.match(line.strip())):
+                out.append(line)
+                continue
+            is_c = constraint or m[1] in ("-c", "--constraint")
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(path), m[2]))
+            if (is_c, target) in seen:
+                continue
+            outside = "://" in m[2] or m[2].startswith("/") or target.split("/")[0] == ".."
+            child = None
+            if not outside and depth < MAX_INCLUDE_DEPTH and len(seen) <= MAX_INCLUDES:
+                child = await read(target)
+            if child is None:
+                unread.append(re.sub(r"//[^/@]*@", "//", m[2]))  # no URL credentials in errors
+                out.append(line)
+                continue
+            seen.add((is_c, target))
+            body = await walk(child, target, depth + 1, is_c)
+            if is_c and not constraint:
+                body = [CONSTRAINTS_BEGIN, *body, CONSTRAINTS_END]
+            out += body
+        return out
+
+    return "\n".join(await walk(content, path, 0, False)), unread
+
+
+def unread_requirements(expanded: str) -> list[str]:
+    """-r targets left in `expand_requirements` output. Unread constraints are not listed: they only
+    pin versions of packages named elsewhere."""
+    missing, in_constraints = [], False
+    for line in _requirement_lines(expanded):
+        if line in (CONSTRAINTS_BEGIN, CONSTRAINTS_END):
+            in_constraints = line == CONSTRAINTS_BEGIN
+        elif (m := INCLUDE.match(line.strip())) and m[1] in ("-r", "--requirement"):
+            if not in_constraints:
+                missing.append(re.sub(r"//[^/@]*@", "//", m[2]))
+    return missing
+
+
 def parse_requirements(content: str) -> list[ParsedPackage]:
-    out: list[ParsedPackage] = []
-    for raw in content.replace("\r\n", "\n").replace("\\\n", " ").splitlines():
+    listed: list[tuple[str, str | None, str | None]] = []  # (name, pinned, lower bound)
+    constraints: dict[str, tuple[str | None, str | None]] = {}
+    unread: list[str] = []
+    in_constraints = False
+    for raw in _requirement_lines(content):
+        if raw in (CONSTRAINTS_BEGIN, CONSTRAINTS_END):
+            in_constraints = raw == CONSTRAINTS_BEGIN
+            continue
+        if m := INCLUDE.match(raw.strip()):  # left in the text only when nobody read it
+            unread.append(re.sub(r"//[^/@]*@", "//", m[2]))
+            continue
         line = re.split(r"\s+#|\s--", raw.strip(), maxsplit=1)[0].strip()
-        if not line or line.startswith(("#", "-")):  # comments, -r/-e/--index-url
+        if not line or line.startswith(("#", "-")):  # comments, -e/--index-url
             continue
         try:
             req = Requirement(line)
         except InvalidRequirement:
             log.warning("requirement_unparseable", line=line)
             continue
-        specs = {s.operator: s.version for s in req.specifier}
+        specs = {s.operator: s.version.removesuffix(".*") for s in req.specifier}
+        # an exclusive bound (> or <) names a version that cannot be installed
         pinned = specs.get("==") or specs.get("===")
-        version = (
-            pinned or specs.get(">=") or specs.get("~=") or specs.get(">") or ""
-        ).removesuffix(".*")
-        if not version:
-            log.warning("requirement_unversioned", name=req.name)
-            continue
-        out.append(ParsedPackage(normalize_pypi(req.name), version))
+        lower = specs.get(">=") or specs.get("~=")
+        if in_constraints:
+            constraints[normalize_pypi(req.name)] = (pinned, lower)
+        else:
+            listed.append((normalize_pypi(req.name), pinned, lower))
+    out: list[ParsedPackage] = []
+    for name, pinned, lower in listed:
+        c_pinned, c_lower = constraints.get(name, (None, None))
+        if version := pinned or c_pinned or lower or c_lower:
+            out.append(ParsedPackage(name, version))
+        else:
+            log.warning("requirement_unversioned", name=name)
+    if unread:
+        log.warning("requirement_includes_unread", includes=unread)
+        if not out:
+            raise UnreadIncludeError(
+                f"No versioned packages: included file(s) not read: {', '.join(unread)}. "
+                "Upload them too, or import the service from its repository."
+            )
     return out
 
 
 def _clean_range(spec: str) -> str | None:
-    """'^1.2.3', '>=1.0 <2', '1.x' -> first concrete version, else None."""
-    tok = re.sub(r"^[\^~>=<v\s]+", "", spec.strip()).split(",")[0].split()
-    ver = re.sub(r"\.[xX*]", ".0", tok[0]) if tok else ""
-    return ver if re.match(r"\d", ver) else None
+    """'^1.2.3', '>=1.0 <2', '1.x' -> first concrete version, else None. Upper bounds, exclusive
+    lower bounds and exclusions name no installable version."""
+    spec = re.sub(r"([<>=!~^])\s+", r"\1", spec.strip()).split("||")[0]
+    for tok in re.split(r"[\s,]+", spec):
+        if tok.startswith(("<", "!")) or (tok.startswith(">") and not tok.startswith(">=")):
+            continue
+        ver = re.sub(r"\.[xX*]", ".0", re.sub(r"^[\^~>=v]+", "", tok))
+        return ver if re.match(r"\d", ver) else None
+    return None
 
 
 def parse_package_json(content: str) -> list[ParsedPackage]:
@@ -75,8 +171,13 @@ def parse_package_json(content: str) -> list[ParsedPackage]:
 def parse_cargo(content: str) -> list[ParsedPackage]:
     doc = tomllib.loads(content)
     out = []
-    for section in ("dependencies", "dev-dependencies", "build-dependencies"):
-        for name, spec in (doc.get(section) or {}).items():
+    inherited = (doc.get("workspace") or {}).get("dependencies") or {}
+    tables = [doc.get(s) for s in ("dependencies", "dev-dependencies", "build-dependencies")]
+    tables += [t.get("dependencies") for t in (doc.get("target") or {}).values()]
+    for table in [*tables, inherited]:
+        for name, spec in (table or {}).items():
+            if isinstance(spec, dict) and spec.get("workspace"):
+                spec = inherited.get(name, spec)
             raw = spec if isinstance(spec, str) else spec.get("version")
             ver = _clean_range(raw) if raw else None
             if ver is None:  # path/git deps carry no registry version
@@ -90,10 +191,15 @@ def parse_cargo(content: str) -> list[ParsedPackage]:
 def parse_go_mod(content: str) -> list[ParsedPackage]:
     out = []
     in_block = False
+    replaced: dict[tuple[str, str | None], list[str]] = {}  # (module, version or any) -> target
     for raw in content.splitlines():
         code, _, comment = raw.partition("//")
         line = code.strip()
-        if line == "require (":
+        if "=>" in line:  # only replace directives have it, single-line or inside a block
+            old, new = (side.split() for side in line.removeprefix("replace ").split("=>", 1))
+            if old and new:
+                replaced[old[0], old[1] if len(old) > 1 else None] = new
+        elif line == "require (":
             in_block = True
         elif in_block and line == ")":
             in_block = False
@@ -101,7 +207,14 @@ def parse_go_mod(content: str) -> list[ParsedPackage]:
             parts = line.removeprefix("require ").split()
             if len(parts) == 2:
                 out.append(ParsedPackage(parts[0], parts[1], "indirect" not in comment))
-    return out
+    resolved = []
+    for p in out:
+        new = replaced.get((p.name, p.version)) or replaced.get((p.name, None))
+        if new is None:
+            resolved.append(p)
+        elif not new[0].startswith((".", "/")) and len(new) > 1:  # a local path has no version
+            resolved.append(ParsedPackage(new[0], new[1], p.is_direct))
+    return resolved
 
 
 def _walk[K: Hashable](start: Iterable[K], children: Callable[[K], Iterable[K]]) -> set[K]:
@@ -203,38 +316,39 @@ def parse_poetry_lock(content: str, pyproject: str | None = None) -> list[Parsed
     lock has neither, so the sibling pyproject.toml's main dependencies decide, if given."""
     pkgs = tomllib.loads(content).get("package") or []
     pkgs = [p for p in pkgs if p.get("source", {}).get("type", "legacy") == "legacy"]
-    by_name = {normalize_pypi(p["name"]): p for p in pkgs}  # one version per name
+    # two versions of one name can be locked (different python markers)
+    by_key = {(normalize_pypi(p["name"]), p["version"]): p for p in pkgs}
+    versions: dict[str, list[tuple[str, str]]] = {}
+    for key in by_key:
+        versions.setdefault(key[0], []).append(key)
 
-    def children(n: str) -> list[str]:
-        return [
-            d for d in map(normalize_pypi, by_name[n].get("dependencies") or {}) if d in by_name
-        ]
+    def children(key: tuple[str, str]) -> list[tuple[str, str]]:
+        deps = map(normalize_pypi, by_key[key].get("dependencies") or {})
+        return [k for d in deps for k in versions.get(d, [])]
 
-    direct: set[str] | None = None
+    # poetry.lock does not mark direct deps, so without a pyproject all count as direct
+    direct = None if pyproject is None else _poetry_main_names(pyproject)
     if any("category" in p or "groups" in p for p in pkgs):
         keep = {
-            n
-            for n, p in by_name.items()
+            k
+            for k, p in by_key.items()
             if p.get("category", "main") == "main" and "main" in p.get("groups", ["main"])
         }
-    elif pyproject is not None:
-        direct = _poetry_main_names(pyproject) & by_name.keys()
-        keep = _walk(direct, children)
+    elif direct is not None:
+        keep = _walk([k for k in by_key if k[0] in direct], children)
     else:
         # shortcut: a lock-version 2.0 poetry.lock alone cannot tell dev from main, so dev
         # packages are included; upgrade by ingesting pyproject.toml alongside.
         log.warning("poetry_lock_dev_unknown")
-        keep = set(by_name)
-    # poetry.lock does not mark direct deps, so without a pyproject all count as direct
+        keep = set(by_key)
     return [
         ParsedPackage(
-            n,
-            by_name[n]["version"],
-            direct is None or n in direct,
-            tuple((c, by_name[c]["version"]) for c in children(n) if c in keep),
+            *k,
+            direct is None or k[0] in direct,
+            tuple(c for c in children(k) if c in keep),
         )
-        for n in by_name
-        if n in keep
+        for k in by_key
+        if k in keep
     ]
 
 
@@ -266,7 +380,9 @@ def _npm_registry(e: dict) -> bool:
     """False for git/file/tarball installs, which carry no registry version."""
     resolved = e.get("resolved")
     return resolved is None or (
-        resolved.startswith(("http://", "https://")) and "github.com" not in resolved
+        resolved.startswith(("http://", "https://"))
+        # npm.pkg.github.com is a registry; only these hosts serve repository tarballs
+        and urlparse(resolved).hostname not in ("github.com", "codeload.github.com")
     )
 
 
@@ -276,10 +392,20 @@ def parse_package_lock(content: str) -> list[ParsedPackage]:
     if not isinstance(entries, dict):
         raise ValueError("package-lock.json needs lockfileVersion 2 or 3")
     # the root and every workspace member (a path outside node_modules) are the project's own
-    roots = [e for path, e in entries.items() if "node_modules/" not in path and not e.get("link")]
+    roots = {p: e for p, e in entries.items() if "node_modules/" not in p and not e.get("link")}
+
+    def resolve(path: str, dep: str) -> str | None:
+        """Node resolution: the nearest node_modules/<dep> walking up from `path`."""
+        cur = path
+        while True:
+            found = f"{cur}/node_modules/{dep}".lstrip("/")
+            if found in entries or not cur:
+                return found if found in entries else None
+            cur = cur.rpartition("/")[0]
+
     wanted = {
-        n
-        for r in roots
+        resolve(path, n)
+        for path, r in roots.items()
         for section in ("dependencies", "optionalDependencies")
         for n in r.get(section) or {}
     }
@@ -287,12 +413,7 @@ def parse_package_lock(content: str) -> list[ParsedPackage]:
     def edges(path: str, e: dict) -> tuple[tuple[str, str], ...]:
         out = []
         for dep in {**(e.get("dependencies") or {}), **(e.get("optionalDependencies") or {})}:
-            cur = path  # node resolution: nearest node_modules/<dep> walking up
-            while True:
-                hit = entries.get(f"{cur}/node_modules/{dep}".lstrip("/"))
-                if hit or not cur:
-                    break
-                cur = cur.rpartition("/node_modules/")[0] if "/node_modules/" in cur else ""
+            hit = entries.get(resolve(path, dep) or "")
             if hit and hit.get("version"):
                 out.append((hit.get("name", dep), hit["version"]))
         return tuple(out)
@@ -304,8 +425,7 @@ def parse_package_lock(content: str) -> list[ParsedPackage]:
         if not e.get("version") or not _npm_registry(e):
             continue
         key = path.rsplit("node_modules/", 1)[-1]  # the alias when installed as npm:real@x
-        direct = path == f"node_modules/{key}" and key in wanted
-        out.append(ParsedPackage(e.get("name", key), e["version"], direct, edges(path, e)))
+        out.append(ParsedPackage(e.get("name", key), e["version"], path in wanted, edges(path, e)))
     return out
 
 
@@ -384,28 +504,68 @@ def _yarn_edges(
     return tuple(f for f in found if f)
 
 
-def parse_yarn_lock(content: str) -> list[ParsedPackage]:
+def _parse_yarn_berry(content: str, package_json: str | None) -> list[ParsedPackage]:
+    """Only what a workspace reaches is kept. Berry lists a workspace's devDependencies among its
+    dependencies, so the root package.json says which of the root's are dev-only."""
+    doc = _load_yaml(content)
     by_spec: dict[str, tuple[str, str]] = {}
-    if "__metadata:" in content:  # berry
-        doc = _load_yaml(content)
-        entries = [(k, v.get("resolution", ""), v) for k, v in doc.items() if k != "__metadata"]
-        for k, res, _ in entries:
-            name, _, ver = res.rpartition("@npm:")  # the real name, also for aliases
-            if name and _registry_version(ver):
-                by_spec.update({s.strip(): (name, ver) for s in k.split(",")})
-        direct = {  # resolved through by_spec, so an aliased dependency names the real package
-            d
-            for _, r, v in entries
-            if "@workspace:" in r
-            for d in _yarn_edges(v.get("dependencies") or {}, by_spec, "npm:")
-        }
-        out = []
-        for _, res, v in entries:
-            name, _, ver = res.rpartition("@npm:")
-            if name and _registry_version(ver):
-                deps = _yarn_edges(v.get("dependencies") or {}, by_spec, "npm:")
-                out.append(ParsedPackage(name, ver, not direct or (name, ver) in direct, deps))
+    by_name: dict[str, list[tuple[str, str]]] = {}
+    nodes: dict[tuple[str, str], dict] = {}  # (name, version | resolution) -> its dependencies
+    workspaces: list[tuple[str, dict]] = []
+    for k, v in doc.items():
+        if k == "__metadata":
+            continue
+        res, deps = v.get("resolution", ""), v.get("dependencies") or {}
+        if "@workspace:" in res:
+            workspaces.append((res, deps))
+            continue
+        name, _, ver = res.rpartition("@npm:")  # the real name, also for aliases
+        if "@patch:" in res and (m := re.search(r"^(.+?)@patch:.*?npm%3A([^#:&]+)", res)):
+            name, ver = m[1], m[2]  # a patched package is still that registry version
+        if not name or not _registry_version(ver):  # git/portal/...: walked through, not listed
+            name, ver = k[: k.index("@", 1)], res
+        node = (name, ver)
+        nodes.setdefault(node, {}).update(deps)
+        for spec in k.split(","):
+            by_spec[spec.strip()] = node
+            by_name.setdefault(spec.strip()[: spec.strip().index("@", 1)], []).append(node)
+
+    def children(deps: dict) -> list[tuple[str, str]]:
+        out: list[tuple[str, str]] = []
+        for n, r in deps.items():
+            hit = by_spec.get(f"{n}@npm:{r}") or by_spec.get(f"{n}@{r}")
+            # a `resolutions` override renames the descriptor: keep every version of that name
+            out += [hit] if hit else by_name.get(n, [])
         return out
+
+    manifest = json.loads(package_json) if package_json else {}
+    prod = {**(manifest.get("dependencies") or {}), **(manifest.get("optionalDependencies") or {})}
+    dev_only = set(manifest.get("devDependencies") or {}) - set(prod)
+    # shortcut: only the root package.json is read, so a member workspace's devDependencies are
+    # kept; upgrade by passing every workspace's package.json.
+    direct = {
+        c
+        for res, deps in workspaces
+        for c in children(
+            {n: r for n, r in deps.items() if not (res.endswith("@workspace:.") and n in dev_only)}
+        )
+    }
+    keep = _walk(direct, lambda n: children(nodes[n])) if workspaces else set(nodes)
+    return [
+        ParsedPackage(
+            *node,
+            not workspaces or node in direct,
+            tuple(c for c in children(deps) if _registry_version(c[1])),
+        )
+        for node, deps in nodes.items()
+        if node in keep and _registry_version(node[1])
+    ]
+
+
+def parse_yarn_lock(content: str, package_json: str | None = None) -> list[ParsedPackage]:
+    if "__metadata:" in content:  # berry
+        return _parse_yarn_berry(content, package_json)
+    by_spec: dict[str, tuple[str, str]] = {}
     parsed = []
     for block in re.split(r"\n\s*\n", content):
         lines = [ln for ln in block.splitlines() if ln and not ln.startswith("#")]
@@ -464,9 +624,15 @@ def is_lockfile(ecosystem: str, filename: str) -> bool:
 
 
 def parse_manifest(
-    ecosystem: str, content: str, filename: str = "", *, pyproject: str | None = None
+    ecosystem: str,
+    content: str,
+    filename: str = "",
+    *,
+    pyproject: str | None = None,
+    package_json: str | None = None,
 ) -> list[ParsedPackage]:
-    """Raises ValueError on malformed input.
+    """Raises ValueError on malformed input. `pyproject` / `package_json` are the sibling manifest
+    of a poetry.lock / yarn.lock, which cannot tell dev from production alone.
 
     A lockfile (picked by filename) lists exact versions plus transitives, so it is deduped by
     (name, version) and needs no resolution; a manifest is deduped by name (first wins).
@@ -483,7 +649,14 @@ def parse_manifest(
     else:
         parser = PARSERS[ecosystem]
     try:
-        parsed = parser(content, pyproject) if parser is parse_poetry_lock else parser(content)
+        if parser is parse_poetry_lock:
+            parsed = parse_poetry_lock(content, pyproject)
+        elif parser is parse_yarn_lock:
+            parsed = parse_yarn_lock(content, package_json)
+        else:
+            parsed = parser(content)
+    except UnreadIncludeError:
+        raise  # already says what to do
     except MANIFEST_ERRORS as e:
         raise ValueError(f"malformed {ecosystem} manifest: {e!r}") from e
     fits = [

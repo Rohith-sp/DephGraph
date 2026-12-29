@@ -7,7 +7,13 @@ from app.schemas.analysis import RiskPoint, StatsOut
 from app.schemas.common import Envelope
 from app.services import risk_history
 from app.services.cache import cached_json
-from app.services.queries import LATEST, MY_SERVICES, PRUNABLE_SQL, team_params
+from app.services.queries import (
+    LATEST,
+    MY_SERVICES,
+    PRUNABLE_SQL,
+    not_waived,
+    team_params,
+)
 
 router = APIRouter(prefix="/stats", dependencies=[Depends(get_current_user)], tags=["stats"])
 
@@ -20,10 +26,7 @@ open_vuln AS (
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
   JOIN vulnerability v ON v.vuln_id = a.vuln_id
-  WHERE l.service_id IN ({MY_SERVICES}) AND NOT EXISTS (
-    SELECT 1 FROM waived_for w
-    WHERE w.vuln_id = v.vuln_id AND w.service_id = l.service_id
-      AND (w.expires_on IS NULL OR w.expires_on >= CURRENT_DATE)))
+  WHERE l.service_id IN ({MY_SERVICES}) AND {not_waived('v.vuln_id', 'l.service_id')})
 SELECT json_build_object(
   'services', (SELECT COUNT(*) FROM service WHERE service_id IN ({MY_SERVICES})),
   'packages', (SELECT COUNT(DISTINCT r.package_id) FROM latest l

@@ -74,7 +74,10 @@ async def old_graph(sid: int) -> dict:
         fixes = await rows(
             s,
             "SELECT a.package_id, a.version_string, a.fixed_in FROM affects a "
-            "JOIN vulnerability v USING (vuln_id) ORDER BY v.cvss_score, v.vuln_id DESC",
+            "JOIN vulnerability v USING (vuln_id) WHERE NOT EXISTS (SELECT 1 FROM waived_for w "
+            "WHERE w.vuln_id = a.vuln_id AND w.service_id = :s AND (w.expires_on IS NULL "
+            "OR w.expires_on >= CURRENT_DATE)) ORDER BY v.cvss_score, v.vuln_id DESC",
+            s=sid,
         )
         seen = await rows(
             s,

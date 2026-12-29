@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Mascot } from "@/components/mascot/Mascot";
 import { AddService } from "@/components/settings/AddService";
-import { AddServiceToggle } from "@/components/settings/AddServiceToggle";
+import { buttonVariants } from "@/components/ui/button";
 import { SeverityBadge } from "@/components/ui/severity-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -17,16 +17,27 @@ export const maxDuration = 300; // adding a service imports its repository insid
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
   const [services, me, { add }] = await Promise.all([api<Service[]>("/services"), getMe(), searchParams]);
   const adminTeams = me.teams.filter((t) => t.role === "admin");
+  // The panel lists the user's GitHub repositories (many calls), so it is rendered only when asked for.
+  const adding = adminTeams.length > 0 && (services.length === 0 || add !== undefined);
   return (
     <>
-      {adminTeams.length > 0 ? (
-        <AddServiceToggle startOpen={services.length === 0 || add !== undefined}>
+      <PageHeader
+        title="Services"
+        actions={
+          adminTeams.length > 0 &&
+          services.length > 0 && (
+            <Link href={adding ? "/services" : "/services?add"} scroll={false} className={buttonVariants({ size: "sm" })}>
+              {adding ? "Close" : "Add service"}
+            </Link>
+          )
+        }
+      />
+      {adding && (
+        <div className="mb-8">
           <Suspense fallback={<Skeleton className="h-56 w-full animate-pulse rounded-2xl" />}>
             <AddService teams={adminTeams} services={services} />
           </Suspense>
-        </AddServiceToggle>
-      ) : (
-        <PageHeader title="Services" />
+        </div>
       )}
       {services.length === 0 ? (
         <div className="flex items-center gap-5 py-4">

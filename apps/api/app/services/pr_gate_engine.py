@@ -38,7 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import SessionLocal, get_mongo, get_redis
-from app.services import http, osv_fetcher
+from app.services import cache, http, osv_fetcher
 from app.services.deps_dev_client import SYSTEM, apply_metadata, fetch_metadata
 from app.services.manifest_parser import ParsedPackage, PkgRef
 from app.services.packages import upsert_packages
@@ -270,6 +270,7 @@ async def refresh_stale(deps: list[Dep]) -> dict[Dep, str]:
                     {key[(k.ecosystem, k.name, k.version)]: v for k, v in hits.items()},
                     advisories,
                 )
+        await cache.bump(catalog=True)  # committed: every team reads these rows
     except Exception as e:
         log.warning("gate_store_failed", error=type(e).__name__)
         store_err = "could not store lookup result"

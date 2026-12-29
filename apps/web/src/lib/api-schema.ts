@@ -1546,6 +1546,8 @@ export interface components {
         };
         /** ServiceBrief */
         ServiceBrief: {
+            /** Import Error */
+            import_error?: string | null;
             /** Import Status */
             import_status?: string | null;
             /** Name */

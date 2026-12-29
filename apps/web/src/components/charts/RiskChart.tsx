@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { FINDING } from "@/lib/plan";
 import type { RiskPoint } from "@/lib/types";
 
 const H = 220;
@@ -50,8 +51,7 @@ export function RiskChart({ points }: { points: RiskPoint[] }) {
   return (
     <>
       <p className="mt-1.5 text-fg2">
-        {change === 0 ? "Unchanged" : change < 0 ? `Down ${-change}` : `Up ${change}`} since {label(first.day)}. A finding is one
-        vulnerable package in one service.
+        {change === 0 ? "Unchanged" : change < 0 ? `Down ${-change}` : `Up ${change}`} since {label(first.day)}. {FINDING}.
       </p>
       <ul className="mt-3 flex gap-5 text-sm">
         {SERIES.map((s) => (

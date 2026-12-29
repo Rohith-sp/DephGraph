@@ -7,11 +7,14 @@ that installation's events count. Each import claims (service, commit sha) in se
 redeliveries and overlapping triggers ingest a commit once; a push whose commit is no longer the
 default branch head is dropped (checked again right before writing, because fetching advisories takes
 seconds), so an older delivery can never overwrite a newer import. A commit without any supported
-manifest empties the service. Files come
+manifest empties the service. A requirements
+file is stored with the files it includes (-r/-c) inlined; if a -r file cannot be read the import
+fails and the last one stays (an unread -c is skipped). Files come
 from the repo at that sha through a contents:read token and go through the normal ingest path.
 """
 
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import structlog
@@ -23,8 +26,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import SessionLocal
 from app.routers.ingest import ingest_many, record_empty
 from app.schemas.ingest import IngestRequest
-from app.services import alerts, github, http
-from app.services.manifest_parser import parse_manifest
+from app.services import alerts, cache, github, http
+from app.services.manifest_parser import (
+    expand_requirements,
+    parse_manifest,
+    unread_requirements,
+)
 from app.services.queries import REPO_URL_SQL, normalize_repo_url, rows
 
 log = structlog.get_logger()
@@ -32,7 +39,10 @@ EVENTS = {"push", "installation", "installation_repositories"}
 PERMISSIONS = {"contents": "read"}
 COMMIT_CAP = 2048  # GitHub lists at most this many commits in a push payload
 STALE_CLAIM_MINUTES = 10
-DEV_MARKERS = ("dev", "test")  # requirements-dev.txt & co. are not production dependencies
+
+
+class _IncludeError(Exception):
+    """A requirements file includes something we cannot read."""
 
 
 class _StaleError(Exception):
@@ -45,7 +55,7 @@ def _ecosystem(name: str) -> str | None:
 
 
 def _supported(name: str) -> bool:
-    return _ecosystem(name) is not None and not any(m in name.lower() for m in DEV_MARKERS)
+    return _ecosystem(name) is not None and not github.is_dev(name)
 
 
 def wanted(event: str, payload: dict[str, Any]) -> bool:
@@ -77,6 +87,27 @@ async def _services(
         )
 
 
+async def follow_rename(
+    session: AsyncSession, service_ids: list[int], repo_id: int | None, html_url: str
+) -> None:
+    """Store a renamed or transferred repository's new URL (matched by repository id): alerts and fix
+    PRs use it, and GitHub answers the old one with a redirect we do not follow."""
+    if not (service_ids and repo_id and html_url):
+        return
+    async with session.begin():
+        moved = await rows(
+            session,
+            "UPDATE service s SET repo_url = :u WHERE s.service_id = ANY(:ids) "
+            "AND s.github_repo_id = :rid AND s.repo_url IS DISTINCT FROM :u "
+            "AND NOT EXISTS (SELECT 1 FROM service o "  # (repo_url, root_path) is unique
+            "WHERE o.repo_url = :u AND o.root_path = s.root_path) RETURNING s.team_id",
+            ids=service_ids,
+            rid=repo_id,
+            u=normalize_repo_url(html_url),
+        )
+    await cache.bump([m["team_id"] for m in moved])
+
+
 def _touches(payload: dict[str, Any], root_path: str) -> bool:
     """Whether the push changed a supported manifest directly under root_path. A payload at
     GitHub's commit cap is incomplete, and a forced push or one without commit details
@@ -91,6 +122,14 @@ def _touches(payload: dict[str, Any], root_path: str) -> bool:
         for path in (*c.get("added", ()), *c.get("modified", ()), *c.get("removed", ())):
             directory, _, name = path.rpartition("/")
             if directory == root and _supported(name):
+                return True
+            # a likely -r/-c target. shortcut: includes elsewhere wait for the next manifest change;
+            # upgrade by storing each import's include paths.
+            prefix = f"{root}/" if root else ""
+            if name.endswith(".txt") and (
+                directory == f"{prefix}requirements"
+                or (directory == root and name.startswith("constraints"))
+            ):
                 return True
     return False
 
@@ -128,6 +167,32 @@ async def read_files(
         raw.raise_for_status()
         found.append((name, str(_ecosystem(name)), raw.text))
     return found
+
+
+async def _inline_includes(
+    client: httpx.AsyncClient,
+    repo: str,
+    token: str,
+    path: str,
+    content: str,
+    sha: str,
+    included: dict[str, str] | None = None,
+) -> tuple[str, list[str]]:
+    """(requirements text with its -r/-c files inlined, includes that could not be read).
+    `included`, when given, collects path -> text of every file read."""
+    auth = {**github.HEADERS, "Authorization": f"Bearer {token}"}
+
+    async def read(target: str) -> str | None:
+        url = f"{github.API}/repos/{repo}/contents/{quote(target)}"
+        try:
+            found = await github._file_at(client, url, auth, ref=sha)
+        except github.TooLarge:
+            return None
+        if found is not None and included is not None:
+            included[target] = found
+        return found
+
+    return await expand_requirements(content, path, read)
 
 
 async def _head(client: httpx.AsyncClient, repo: str, token: str, branch: str) -> str:
@@ -174,6 +239,16 @@ async def _import_at(
         bodies = []
         files = await read_files(client, repo, token, svc["root_path"], sha)
         for name, ecosystem, content in files:
+            if ecosystem == "pypi" and name.lower().endswith(".txt"):
+                path = f"{svc['root_path'].strip('/')}/{name}".lstrip("/")
+                content, _ = await _inline_includes(client, repo, token, path, content, sha)
+                if len(content) > github.MAX_FILE_CHARS:
+                    raise _IncludeError(f"{path} with its includes is too large")
+                if missing := unread_requirements(content):
+                    # recording without them would make their vulnerabilities vanish
+                    raise _IncludeError(
+                        f"{path} includes {', '.join(missing)}, which could not be read"
+                    )
             try:
                 parse_manifest(ecosystem, content, name)
                 # an emptied file is readable, but IngestRequest refuses ""
@@ -214,6 +289,9 @@ async def _import_at(
                 ),
                 {"s": sid, "h": sha},
             )
+        if isinstance(e, _IncludeError):  # retrying the same commit cannot help
+            log.warning("import_failed", service=sid, sha=sha, error=str(e))
+            return {"status": "failed", "error": str(e), "sha": sha, "team_id": svc["team_id"]}
         if isinstance(e, _StaleError):  # the newer commit has its own push delivery
             log.info("import_skipped_stale_push", repo=repo, sha=sha)
             return {"status": "stale", "sha": sha, "manifests": 0, "team_id": svc["team_id"]}
@@ -267,11 +345,11 @@ async def import_default_branch(session: AsyncSession, service_id: int) -> dict[
 async def _push(session: AsyncSession, payload: dict[str, Any]) -> list[dict[str, Any]]:
     repo = payload["repository"]
     installation_id = (payload.get("installation") or {}).get("id")
-    services = [
-        s
-        for s in await _services(session, repo.get("id"), repo["html_url"], installation_id)
-        if _touches(payload, s["root_path"])
-    ]
+    matched = await _services(session, repo.get("id"), repo["html_url"], installation_id)
+    await follow_rename(
+        session, [s["service_id"] for s in matched], repo.get("id"), repo["html_url"]
+    )
+    services = [s for s in matched if _touches(payload, s["root_path"])]
     results = []
     async with httpx.AsyncClient(timeout=15) as client:
         for svc in services:

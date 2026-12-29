@@ -17,7 +17,7 @@ router = APIRouter(prefix="/clusters", dependencies=[Depends(get_current_user)],
 
 
 @router.get("", response_model=Envelope[list[ClusterOut]])
-async def list_clusters(request: Request, session: DbSession) -> Response:
+async def list_clusters(request: Request, session: DbSession, _: CurrentMember) -> Response:
     async def build() -> str:
         clusters = json.loads(
             await json_rows(

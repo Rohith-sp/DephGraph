@@ -1,10 +1,9 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearGitHubToken } from "@/lib/github-user";
-import { bad, run, type Result } from "@/lib/run";
+import { bad, mutate, run, type Result } from "@/lib/run";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionStatus, Advisory, CreatedToken, FixPr, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
 
@@ -27,14 +26,8 @@ export async function setActionStatus(planId: number, seq: number, status: Actio
   return mutate<PlanAction>(`/remediation/plan/${planId}/actions/${seq}`, "PATCH", { status });
 }
 
-// The API validates everything; these only refuse malformed ids so a path
-// can never be assembled from user text. Each refreshes the pages that list the data.
-async function mutate<T>(path: string, method: "POST" | "PATCH" | "DELETE", body?: unknown): Promise<Result<T>> {
-  const r = await run(() => api<T>(path, { method, body }));
-  if (r.ok) revalidatePath("/", "layout");
-  return r;
-}
-
+// The API validates everything; the checks here only refuse malformed ids so a path can never be
+// assembled from user text. Every write goes through `mutate`.
 export const createTeam = async (name: string, slug: string) =>
   mutate<unknown>("/teams", "POST", { name, slug });
 
@@ -100,9 +93,9 @@ export async function readAdvisory(vulnId: number): Promise<Result<Advisory>> {
 /** Opens a GitHub pull request that raises one package in one service. */
 export async function openFixPr(serviceId: number, packageId: number): Promise<Result<FixPr>> {
   if (!Number.isInteger(serviceId) || !Number.isInteger(packageId)) return bad;
-  return run(() => api<FixPr>("/remediation/fix-pr", { method: "POST", body: { service_id: serviceId, package_id: packageId } }));
+  return mutate<FixPr>("/remediation/fix-pr", "POST", { service_id: serviceId, package_id: packageId });
 }
 
 export async function recomputeClusters(): Promise<Result<{ status: string }>> {
-  return run(() => api<{ status: string }>("/clusters/recompute", { method: "POST" }));
+  return mutate<{ status: string }>("/clusters/recompute", "POST");
 }

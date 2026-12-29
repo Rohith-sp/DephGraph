@@ -11,7 +11,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal
 from app.routers import clusters as clusters_router
-from app.services import maintainers, pr_gate_engine
+from app.services import cache, maintainers, pr_gate_engine
 from app.services.pr_gate_engine import stage2
 from tests.upstream import mock_upstreams
 
@@ -358,3 +358,12 @@ async def test_deps_dev_gap_is_re_asked_only_after_the_ttl(monkeypatch, reseed):
         )
     await pr_gate_engine.refresh_stale([dep])
     assert dd.call_count == 2
+
+
+@respx.mock
+async def test_live_lookup_invalidates_the_catalogue_cache(monkeypatch, reseed):
+    monkeypatch.setattr(settings, "gate_live_lookup", True)
+    (before,) = await cache.current([cache.CATALOG_KEY])
+    with mock_upstreams():
+        assert await pr_gate_engine.refresh_stale([DEP]) == {}
+    assert await cache.current([cache.CATALOG_KEY]) == [before + 1]

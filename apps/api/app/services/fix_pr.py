@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth import Member
 from app.config import settings
 from app.services import github, github_import, http, upgrade
-from app.services.manifest_parser import is_lockfile, normalize_pypi
+from app.services.manifest_parser import INCLUDE, is_lockfile, normalize_pypi
 from app.services.queries import open_vuln_rows, require_service, rows, version_key
 from app.services.teams import require_admin, require_repo_write
 
@@ -85,7 +85,7 @@ def bump_package_json(content: str, name: str, version: str) -> str | None:
         if not isinstance(spec, str) or not (m := NPM_SPEC.fullmatch(spec)):
             raise ValueError(f"the range of {name} is not a plain version")
         prefix = m[1] or ""
-        if version_key(spec.removeprefix(prefix).strip()) >= version_key(version):
+        if version_key(spec.removeprefix(prefix).strip(), "npm") >= version_key(version, "npm"):
             continue
         new = json.dumps(prefix + version)
         content, n = re.subn(
@@ -251,13 +251,34 @@ async def _open(
         if new is not None:
             edits.append((name, content, new))
     if not edits:
+        if ecosystem == "pypi":
+            included: dict[str, str] = {}
+            for name, eco, content in files:
+                if eco == ecosystem and name.lower().startswith(declares):
+                    path = f"{root_path.strip('/')}/{name}".lstrip("/")
+                    await github_import._inline_includes(
+                        client, repo, token, path, content, head, included
+                    )
+            for path, content in included.items():
+                try:
+                    pinned = bump_requirements(content, package, version) is not None
+                except ValueError:  # pinned there, in a form only a person can edit
+                    pinned = True
+                if pinned:
+                    raise HTTPException(
+                        422,
+                        f"{package} is pinned in {path}, an included file. Upgrade it to "
+                        f"{version} there by hand.",
+                    )
         kind = "requirements.txt" if ecosystem == "pypi" else "package.json"
         raise HTTPException(
             422, f"No {kind} in {repo} pins {package} below {version}. Upgrade it by hand."
         )
 
     conflicts: list[str] | None = []  # npm installs a second copy instead of refusing
-    if ecosystem == "pypi":
+    if any(INCLUDE.match(ln.strip()) for _, old, _ in edits for ln in old.splitlines()):
+        conflicts = None  # pins in included files were not read
+    elif ecosystem == "pypi":
         edited = {name: new for name, _, new in edits}
         conflicts = await upgrade.pypi_conflicts(
             (

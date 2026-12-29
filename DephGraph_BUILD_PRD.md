@@ -132,6 +132,14 @@ flowchart TB
         Y --> N
         Y --> O
     end
+    classDef user fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    class B,D user
+    class C,G,H,I,J,K,L,P,Q,R,S,T,U,V,W,Y app
+    class M,N,O data
+    class A,E,F,X ext
 ```
 
 ### 3.2 Ingestion Pipeline Data Flow
@@ -152,6 +160,16 @@ flowchart LR
     K --> L[Invalidate\nRedis keys\nfor this service]
     L --> M[Webhook callback\nSSE to dashboard]
     E --> G
+    classDef user fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef risk fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class A user
+    class B,C,E,H,J,M app
+    class D,K,L data
+    class F,G ext
+    class I risk
 ```
 
 ### 3.3 PR Gate — 3-Stage Filter
@@ -170,6 +188,14 @@ flowchart TD
     F --> I
     H --> I
     I --> J[Store in\npr_risk_verdict table]
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef risk fill:#fee2e2,stroke:#b91c1c,color:#0f172a
+    class B,C,D,E app
+    class J data
+    class A,G,I ext
+    class F,H risk
 ```
 
 ### 3.4 Free Deployment Architecture
@@ -214,6 +240,16 @@ flowchart TB
     RENDER --> DATABASES
     RENDER --> EXTERNAL_APIS
     CRON --> D
+    classDef user fill:#dbeafe,stroke:#1d4ed8,color:#0f172a
+    classDef app fill:#e0e7ff,stroke:#4338ca,color:#0f172a
+    classDef data fill:#dcfce7,stroke:#15803d,color:#0f172a
+    classDef ext fill:#fef3c7,stroke:#b45309,color:#0f172a
+    classDef job fill:#f3e8ff,stroke:#7e22ce,color:#0f172a
+    class A user
+    class B,C,D,E app
+    class F,G,H data
+    class I,J,K,L ext
+    class M,N,O job
 ```
 
 ### 3.5 ER Entity Relationship Overview

@@ -29,7 +29,7 @@ function build(graph: ServiceGraph) {
   }
   const children = new Map<string, GraphNode[]>();
   const roots: GraphNode[] = [];
-  for (const n of [...graph.nodes].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))) {
+  for (const n of [...graph.nodes].sort((a, b) => a.name.localeCompare(b.name, "en") || a.version.localeCompare(b.version, "en"))) {
     const p = parent.get(n.id);
     if (p) children.set(p, [...(children.get(p) ?? []), n]);
     else roots.push(n);
