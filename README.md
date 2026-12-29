@@ -30,6 +30,18 @@ Most scanners stop at "this package has a CVE". A security team needs to know mo
 DephGraph keeps the whole graph, across every service of an organisation, in a relational database and
 answers these questions with SQL and a few targeted algorithms.
 
+## Screenshots
+
+Two real public repositories, [nodejs-goof](https://github.com/Rohith-sp/nodejs-goof) and
+[pygoat](https://github.com/adeyosemanputra/pygoat), imported into a local instance (sign-in off), with
+live advisories from OSV.dev.
+
+| | |
+|---|---|
+| ![Overview: the one upgrade that clears the most findings, totals and severity](docs/screenshots/1-overview.png) | ![Services with language, package and vulnerability counts](docs/screenshots/2-services.png) |
+| ![Dependency map of nodejs-goof: how each vulnerable package got in](docs/screenshots/3-dependency-graph.png) | ![Vulnerabilities, worst first, with the version that fixes each](docs/screenshots/4-vulnerabilities.png) |
+| ![Remediation plan: upgrades in the order that clears the most findings](docs/screenshots/5-remediation.png) | |
+
 ## Features
 
 | Capability | How it works |

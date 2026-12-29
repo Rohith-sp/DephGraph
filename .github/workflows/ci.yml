@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: "pip", cache-dependency-path: "apps/api/requirements*.txt" }
       # CPU wheel avoids the multi-GB CUDA download; the suite also covers the clustering job
-      - run: pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r apps/api/requirements-ml.txt -r apps/api/requirements-dev.txt
       - name: Run tests
         working-directory: apps/api

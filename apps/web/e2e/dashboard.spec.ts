@@ -31,7 +31,7 @@ test.describe("overview figures match the API", () => {
     await page.goto("/overview");
     for (const [label, value] of [
       ["Services", stats.services],
-      ["Packages in production", stats.packages],
+      ["Unique packages in production", stats.packages],
       ["Unique open vulnerabilities", stats.open_vulns],
       ["Unique critical vulnerabilities", stats.critical_vulns],
     ] as const) {

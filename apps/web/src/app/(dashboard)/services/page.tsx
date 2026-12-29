@@ -60,7 +60,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                   </Link>
                 </TD>
                 <TD className="hidden md:table-cell">{s.team_name}</TD>
-                <TD className="hidden md:table-cell">{languageName(s.language) ?? <span className="text-fg2">Unknown</span>}</TD>
+                <TD className="hidden md:table-cell">{languageName(s.language) ?? <span className="text-fg2">No packages yet</span>}</TD>
                 <TD className="hidden text-right md:table-cell">{s.package_count}</TD>
                 <TD className="text-right">{s.vuln_count}</TD>
                 <TD className="hidden text-right md:table-cell">{s.critical_count}</TD>

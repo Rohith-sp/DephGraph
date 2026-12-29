@@ -47,7 +47,7 @@ jobs:
       - name: Install dependencies
         if: steps.cfg.outputs.run == 'true'
         run: |
-          pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
           pip install -r apps/api/requirements-ml.txt
       - uses: actions/cache@v4
         if: steps.cfg.outputs.run == 'true'

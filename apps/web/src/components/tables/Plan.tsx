@@ -124,8 +124,10 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
                 <div className="bg-accent" style={{ width: share(step.new_coverage) }} />
               </div>
               <span className="whitespace-nowrap text-right tabular-nums">
-                {isDone ? `${fixed} of ${total} fixed` : `${fixed} of ${total} after this step`}
-                <span className="block text-xs text-fg2">{Math.round(step.cumulative_coverage_pct)}%</span>
+                {fixed} of {total} cleared
+                <span className="block text-xs text-fg2">
+                  {i === 0 ? "by this step" : `by steps 1–${i + 1}`}, {Math.round(step.cumulative_coverage_pct)}%
+                </span>
               </span>
               {saved && (
                 <Button

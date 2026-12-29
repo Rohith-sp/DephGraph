@@ -39,6 +39,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: process.env.NEXT_STANDALONE ? "standalone" : undefined,
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
+  // Reuse a page the browser rendered in the last 30s when going back to it, instead of rendering it again
+  // on the server. Server actions revalidate and router.refresh() drop this cache, so one's own writes show.
+  experimental: { staleTimes: { dynamic: 30 } },
 };
 
 export default nextConfig;

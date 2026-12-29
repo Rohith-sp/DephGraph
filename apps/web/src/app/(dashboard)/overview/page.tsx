@@ -167,7 +167,7 @@ export default async function OverviewPage() {
           </p>
           <dl className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
             <MetricCard title="Services" value={stats.services} />
-            <MetricCard title="Packages in production" value={stats.packages} />
+            <MetricCard title="Unique packages in production" value={stats.packages} />
             <MetricCard title="Unique open vulnerabilities" value={stats.open_vulns} />
             <MetricCard title="Unique critical vulnerabilities" value={stats.critical_vulns} tone="crit" />
           </dl>

@@ -48,7 +48,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             {total} findings
           </p>
           <p className="max-w-[75ch] text-fg2">
-            A finding is one vulnerability in one service, so one vulnerability in three services counts three times. Each step picks the package that clears the most findings still open.
+            A finding is one vulnerability in one service, so one vulnerability in three services counts three times. Each step picks the package that clears the most findings still open, so step 1 helps most. The count on the right is a running total: what is cleared once every step up to that one is done.
             {fixed < total && " The rest have no fixed version yet."}
           </p>
           <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} canFix={canFix} />

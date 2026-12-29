@@ -11,7 +11,7 @@ RUN pip install -r requirements.txt
 FROM build AS build-ml
 # CPU-only torch first, before requirements, so editing requirements keeps this ~200 MB layer cached
 # (the default wheel drags in ~2.5 GB of CUDA; the torch pin in requirements is then already satisfied).
-RUN pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+RUN pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
 COPY apps/api/requirements-ml.txt requirements-ml.txt
 RUN pip install -r requirements-ml.txt
 
