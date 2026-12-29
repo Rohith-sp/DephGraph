@@ -33,7 +33,7 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
             <span className="break-all">
               {r.name} {r.version}
               <span className="block text-xs text-fg2">
-                {r.ecosystem}, loaded {r.exec_count} times in deployment {r.deploy_seq}
+                {r.ecosystem}, never loaded in production deployment {r.deploy_seq}
               </span>
             </span>
             {r.node?.vuln_count ? (
@@ -51,7 +51,7 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
 function Upkeep({ risks }: { risks: ServiceRisks }) {
   return (
     <>
-      <p className="mb-2.5 mt-1.5 text-fg2">Copyleft licences, and packages whose maintainers have gone quiet.</p>
+      <p className="mb-2.5 mt-1.5 text-fg2">Copyleft licences, and packages whose maintainers have gone quiet (higher risk = quieter for longer).</p>
       {risks.licences.length + risks.abandoned.length === 0 ? (
         <p className={row}>Nothing to watch here.</p>
       ) : (
@@ -70,7 +70,7 @@ function Upkeep({ risks }: { risks: ServiceRisks }) {
               <span className="break-all">
                 {a.name} {a.version}
               </span>
-              <span className="shrink-0 text-fg2">Abandonment {a.score}/100</span>
+              <span className="shrink-0 text-fg2">Abandonment risk {a.score}/100</span>
             </li>
           ))}
         </ul>
@@ -79,7 +79,7 @@ function Upkeep({ risks }: { risks: ServiceRisks }) {
   );
 }
 
-const VERDICT = { BLOCK: ["critical", "Block"], ADVISORY: ["medium", "Advisory"], PASS: ["default", "Pass"] } as const;
+const VERDICT = { BLOCK: ["critical", "Block"], ADVISORY: ["medium", "Warning"], PASS: ["default", "Pass"] } as const;
 
 function PullRequests({ verdicts }: { verdicts: Verdict[] }) {
   return (
@@ -138,7 +138,13 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
       <div className="mb-[22px] flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="break-all">{service.name}</h1>
-          <p className="mt-1.5 text-fg2">{[service.team_name, languageName(service.language)].filter(Boolean).join(", ")}</p>
+          <p className="mt-1.5 text-fg2">
+            {[service.team_name, languageName(service.language)].filter(Boolean).join(", ")}. Packages in its latest production
+            deployment.{" "}
+            <Link href={`/vulnerabilities?service=${service.service_id}`} className="underline underline-offset-[3px]">
+              See its open vulnerabilities
+            </Link>
+          </p>
         </div>
         <ServiceActions serviceId={service.service_id} name={service.name} admin={tokens !== null} />
       </div>

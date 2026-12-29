@@ -58,8 +58,14 @@ def norm(x):
 
 async def old_graph(sid: int) -> dict:
     async with SessionLocal() as s:
-        svc = (await rows(s, "SELECT s.service_id, s.name, t.name AS team_name, s.language FROM service s "
-                          "JOIN team t USING (team_id) WHERE s.service_id=:i", i=sid))[0]
+        svc = (
+            await rows(
+                s,
+                "SELECT s.service_id, s.name, t.name AS team_name, s.language FROM service s "
+                "JOIN team t USING (team_id) WHERE s.service_id=:i",
+                i=sid,
+            )
+        )[0]
         from app.services.blast_radius import load_closure
         from app.services.queries import latest_seq
 
@@ -139,9 +145,9 @@ async def test_vulnerability_list_matches_old_output(client, auth, qs):
     r = await client.get(f"/vulnerabilities{qs}", headers=auth)
     assert r.status_code == 200 and r.json()["error"] is None
     page = r.json()["data"]
-    again = json.loads(
-        Envelope[schemas.VulnPage].model_validate({"data": page}).model_dump_json()
-    )["data"]
+    again = json.loads(Envelope[schemas.VulnPage].model_validate({"data": page}).model_dump_json())[
+        "data"
+    ]
     assert norm(page) == norm(again)  # exactly the VulnPage fields, nothing extra or missing
     if qs == "":
         async with SessionLocal() as s:
@@ -151,7 +157,9 @@ async def test_vulnerability_list_matches_old_output(client, auth, qs):
                 "ORDER BY v.cvss_score DESC NULLS LAST, v.vuln_id LIMIT 50",
                 teams=ALL_TEAMS,
             )
-        assert norm([{k: v for k, v in i.items() if k not in ("hits", "services")} for i in page["items"]]) == norm(dumped(list[schemas.VulnOut], old))
+        assert norm(
+            [{k: v for k, v in i.items() if k not in ("hits", "services")} for i in page["items"]]
+        ) == norm(dumped(list[schemas.VulnOut], old))
         assert page["total"] == len(old)
 
 

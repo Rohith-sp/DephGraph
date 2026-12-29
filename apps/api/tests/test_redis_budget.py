@@ -55,9 +55,7 @@ async def test_a_redis_that_stops_answering_fails_instead_of_hanging():
     silent = await asyncio.start_server(lambda r, w: asyncio.sleep(30), "127.0.0.1", 0)
     kwargs = database.redis_client.connection_pool.connection_kwargs
     assert kwargs["socket_timeout"] and kwargs["socket_connect_timeout"]
-    client = Redis(
-        port=silent.sockets[0].getsockname()[1], socket_timeout=kwargs["socket_timeout"]
-    )
+    client = Redis(port=silent.sockets[0].getsockname()[1], socket_timeout=kwargs["socket_timeout"])
     with pytest.raises(RedisError):
         await asyncio.wait_for(client.ping(), 10)
     await client.aclose()

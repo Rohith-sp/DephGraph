@@ -26,5 +26,5 @@ test("every group can be picked; the map shows when coordinates exist", async ({
 
 test("services that carry several packages of a group are listed", async ({ page }) => {
   await page.goto("/clusters");
-  await expect(page.getByRole("list", { name: "Services with more than one" }).getByRole("listitem").first()).toContainText(", ");
+  await expect(page.getByRole("list", { name: "Services using two or more of these" }).getByRole("listitem").first()).toContainText(", ");
 });

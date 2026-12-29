@@ -23,7 +23,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
     <div role="alert" className="max-w-xl space-y-4">
       <Mascot mood="worried" size={104} />
       <h1>Could not load this page</h1>
-      <p className="text-fg2">The server did not answer. It may still be starting, so try again in a few seconds.</p>
+      <p className="text-fg2">Something went wrong loading this page. If the server was asleep it can take a few seconds to start, so try again. If it keeps failing, send the Ref below to your DephGraph admin.</p>
       {error.digest && <p className="text-xs text-fg3">Ref {error.digest}</p>}
       <Button onClick={retry}>Try again</Button>
     </div>

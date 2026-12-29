@@ -6,6 +6,7 @@ start-up wait.
 """
 
 import asyncio
+import json
 from typing import Annotated
 
 import httpx
@@ -39,6 +40,10 @@ async def batch(body: BatchIn, request: Request) -> Response:
     transport = httpx.ASGITransport(app=request.app, client=peer)
     async with httpx.AsyncClient(transport=transport, base_url="http://batch", timeout=None) as c:
         found = await asyncio.gather(*(c.get(p, headers=headers) for p in body.paths))
-    # Every route answers with a JSON envelope: pass it on without decoding it again.
-    items = ",".join(f'{{"status":{r.status_code},"body":{r.text}}}' for r in found)
+    # Routes answer with a JSON envelope: pass it on without decoding it again. Anything else
+    # (an empty redirect, say) is replaced, or it would break the JSON of the whole batch.
+    items = ",".join(
+        f'{{"status":{r.status_code},"body":{r.text if r.text and r.headers.get("content-type", "").startswith("application/json") else json.dumps({"data": None, "error": f"HTTP {r.status_code}"})}}}'
+        for r in found
+    )
     return Response(f'{{"data":[{items}],"error":null}}', media_type="application/json")

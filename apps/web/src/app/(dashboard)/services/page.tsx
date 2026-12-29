@@ -64,7 +64,13 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                 <TD className="text-right">{s.vuln_count}</TD>
                 <TD className="text-right">{s.critical_count}</TD>
                 <TD>
-                  {s.vuln_count > 0 ? <SeverityBadge severity={bandOf(s.worst_severity)} /> : <span className="text-fg2">None</span>}
+                  {s.package_count === 0 ? (
+                    <span className="text-fg2">No packages</span>
+                  ) : s.vuln_count > 0 ? (
+                    <SeverityBadge severity={bandOf(s.worst_severity)} />
+                  ) : (
+                    <span className="text-fg2">None</span>
+                  )}
                 </TD>
               </TR>
             ))}

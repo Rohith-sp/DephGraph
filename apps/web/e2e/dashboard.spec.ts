@@ -32,7 +32,7 @@ test.describe("overview figures match the API", () => {
       ["Services", stats.services],
       ["Packages in production", stats.packages],
       ["Open vulnerabilities", stats.open_vulns],
-      ["Critical", stats.critical_vulns],
+      ["Critical vulnerabilities", stats.critical_vulns],
     ] as const) {
       const card = page.locator("dl dt").getByText(label, { exact: true }).locator("xpath=..");
       await expect(card).toContainText(value.toLocaleString("en-US"));

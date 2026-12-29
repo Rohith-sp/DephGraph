@@ -24,7 +24,7 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(dest);
   };
 
-  if (!url || !key) return isPublic ? NextResponse.next() : toLogin("Auth is not configured");
+  if (!url || !key) return isPublic ? NextResponse.next() : toLogin("unconfigured");
 
   let res = NextResponse.next({ request: req });
   const supabase = createServerClient(url, key, {

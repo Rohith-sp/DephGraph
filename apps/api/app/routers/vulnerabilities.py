@@ -106,9 +106,7 @@ async def list_vulnerabilities(
         items, raw = found.one()
         counts = {**SeverityCounts().model_dump(), **json.loads(raw)}
         total = counts[severity] if severity else sum(counts.values())
-        return (
-            f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size},"severity_counts":{json.dumps(counts)}}}'
-        )
+        return f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size},"severity_counts":{json.dumps(counts)}}}'
 
     return await cached_json(request, build, member, ver="v2:")  # v1 lacks `hits`
 
@@ -139,9 +137,7 @@ async def get_vulnerability(
         raw = (doc or {}).get("raw_osv", {})
     except PyMongoError as e:
         log.warning("osv_raw_read_failed", error=str(e))
-    return ok(
-        {**vuln, "summary": raw.get("summary"), "details": raw.get("details")}
-    )
+    return ok({**vuln, "summary": raw.get("summary"), "details": raw.get("details")})
 
 
 @router.get("/blast-radius/{service_id}", response_model=Envelope[BlastRadiusOut])

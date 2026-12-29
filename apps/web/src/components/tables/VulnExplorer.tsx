@@ -14,6 +14,8 @@ import type { Advisory, Vulnerability, VulnerabilityPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ECOSYSTEMS, ORDERS, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
 
+const ECOSYSTEM_NAMES: Record<(typeof ECOSYSTEMS)[number], string> = { pypi: "PyPI (Python)", npm: "npm (JavaScript)", go: "Go", cargo: "Cargo (Rust)" };
+
 const FIRST = 10; // rows before "Show all"
 
 const packages = (v: Vulnerability) => v.hits.map((h) => `${h.name} ${h.version}`).join(", ");
@@ -192,10 +194,10 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
           ))}
         </Select>
         <Select aria-label="Ecosystem" value={query.ecosystem ?? ""} onChange={(e) => apply({ ecosystem: e.target.value || undefined })}>
-          <option value="">All types</option>
+          <option value="">All ecosystems</option>
           {ECOSYSTEMS.map((e) => (
             <option key={e} value={e}>
-              {e}
+              {ECOSYSTEM_NAMES[e]}
             </option>
           ))}
         </Select>
@@ -245,7 +247,10 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                       <span>
                         <SeverityBadge severity={bandOf(v.severity)} />
                       </span>
-                      <span className="font-semibold tabular-nums">{v.cvss_score?.toFixed(1)}</span>
+                      <span className="font-semibold tabular-nums" title="CVSS score">
+                        <span className="sr-only">CVSS </span>
+                        {v.cvss_score?.toFixed(1) ?? "–"}
+                      </span>
                       <span className="min-w-0 break-words">
                         {packages(v)}
                         <span className="block text-xs text-fg2">
@@ -288,7 +293,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
               </nav>
             )}
           </div>
-          <aside aria-label="Details" aria-live="polite" className="sticky top-[88px] hidden max-h-[calc(100vh-108px)] overflow-y-auto rounded-xl border border-[#d5deed] px-[22px] py-5 lg:block">
+          <aside aria-label="Details" className="sticky top-[88px] hidden max-h-[calc(100vh-108px)] overflow-y-auto rounded-xl border border-[#d5deed] px-[22px] py-5 lg:block">
             <Detail vuln={selected} />
           </aside>
         </div>

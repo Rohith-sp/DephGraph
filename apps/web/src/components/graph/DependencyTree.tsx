@@ -89,8 +89,9 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
   const [pick, setPicked] = useState<string | null>(null);
   const picked = pick && tree.byId.has(pick) ? pick : null; // a refresh can remove the package
 
-  const chosen = modes.find((m) => m.id === mode)!.nodes;
-  const plain = !picked && (mode === "all" || crowded); // a crowded tree shows only the matches anyway
+  const chosen = (modes.find((m) => m.id === mode) ?? modes[0]).nodes;
+  const active: Mode = modes.some((m) => m.id === mode) ? mode : "all"; // a refresh can remove "running"
+  const plain = !picked && (active === "all" || crowded); // a crowded tree shows only the matches anyway
   const strong = new Set(picked ? [picked] : chosen.map((n) => n.id));
   const lit = new Set([...strong].flatMap(tree.path));
   // In a crowded tree keep the filter's packages on screen while one of them is being read.
@@ -116,7 +117,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
       }),
     );
   }, [tree]);
-  const layout = crowded ? mode : "";
+  const layout = crowded ? active : "";
   useEffect(() => {
     measure();
     const seen = new ResizeObserver(measure);
@@ -124,7 +125,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
     return () => seen.disconnect();
   }, [measure, layout]);
 
-  if (nodes.length === 0) return <p className="text-fg2">No packages yet. They appear after the first import of this service’s lockfile.</p>;
+  if (nodes.length === 0) return <p className="text-fg2">No packages yet. DephGraph reads package.json, package-lock.json, pnpm-lock.yaml, yarn.lock, requirements.txt, pyproject.toml, poetry.lock, uv.lock, Cargo.toml, Cargo.lock or go.mod from the service&apos;s folder in the repository. Check that one is committed and that the DephGraph GitHub App is installed on the repository, then push a commit.</p>;
 
   const sentence = () => {
     if (picked) {
@@ -143,13 +144,13 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
         .filter(Boolean)
         .join(" ");
     }
-    if (mode === "installed") return `You installed ${installed.length}. The other ${nodes.length - installed.length} came with them.`;
-    if (mode === "vulnerable") {
+    if (active === "installed") return `You installed ${installed.length}. The other ${nodes.length - installed.length} came with them.`;
+    if (active === "vulnerable") {
       const mine = vulnerable.filter((n) => n.is_direct).length;
       if (!vulnerable.length) return "No package here has a known vulnerability.";
       return `You installed ${mine} of the ${plural(vulnerable.length, "vulnerable package")}.${vulnerable.length > mine ? ` The other ${vulnerable.length - mine} came with something else.` : ""}`;
     }
-    if (mode === "running") return running.length ? `${running.map(name).join(", ")}: vulnerable, and seen running in production.` : "No vulnerable package was seen running.";
+    if (active === "running") return running.length ? `${running.map(name).join(", ")}: vulnerable, and seen running in production.` : "No vulnerable package was seen running.";
     return columns.length > 1
       ? "Left: packages you installed. To the right: packages that came with them. Red ones have a known vulnerability. Pick any package to see how it got in."
       : `${vulnerable.length ? "Red packages have a known vulnerability." : "None of these has a known vulnerability."} No indirect packages were found; a lockfile shows what each package brings with it.`;
@@ -164,8 +165,8 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
           <button
             key={m.id}
             type="button"
-            aria-pressed={!picked && mode === m.id}
-            className={tab(!picked && mode === m.id)}
+            aria-pressed={!picked && active === m.id}
+            className={tab(!picked && active === m.id)}
             onClick={() => {
               setMode(m.id);
               setPicked(null);
@@ -188,7 +189,7 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
                 .sort((a, b) => Number(lit.has(a.id)) - Number(lit.has(b.id)))
                 .map((l) => {
                   const on = !plain && lit.has(l.id);
-                  const red = on && (picked ? tree.byId.get(picked)!.vuln_count > 0 : mode !== "installed");
+                  const red = on && (picked ? tree.byId.get(picked)!.vuln_count > 0 : active !== "installed");
                   return (
                     <path
                       key={l.id}

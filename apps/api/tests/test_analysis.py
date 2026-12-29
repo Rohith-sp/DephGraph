@@ -23,7 +23,12 @@ async def test_list_services(client, auth):
 
 async def test_service_risks(client, auth):
     risks = (await client.get("/services/1/risks", headers=auth)).json()["data"]
-    assert {"name": "mysql-connector-python", "version": "1.3.2", "licence": "GPL-3.0", "is_direct": True} in risks["licences"]
+    assert {
+        "name": "mysql-connector-python",
+        "version": "1.3.2",
+        "licence": "GPL-3.0",
+        "is_direct": True,
+    } in risks["licences"]
     scores = [a["score"] for a in risks["abandoned"]]
     assert scores == sorted(scores, reverse=True) and all(s >= 40 for s in scores)
     assert (await client.get("/services/999/risks", headers=auth)).status_code == 404
@@ -149,7 +154,9 @@ async def test_vuln_list_by_service_and_package(client, auth):
 
     one = await get(service=1)
     # the seed waives vulnerability 4 for service 1
-    assert one["total"] == 3 and all(1 in [s["service_id"] for s in i["services"]] for i in one["items"])
+    assert one["total"] == 3 and all(
+        1 in [s["service_id"] for s in i["services"]] for i in one["items"]
+    )
     werkzeug = await get(q="werkzeug")
     assert werkzeug["total"] >= 1
     assert all("werkzeug" in [h["name"] for h in i["hits"]] for i in werkzeug["items"])

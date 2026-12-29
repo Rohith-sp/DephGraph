@@ -57,7 +57,7 @@ function Banner({
           {action.label}
         </Link>
       </div>
-      <div className="flex items-end gap-7">
+      <div className="flex flex-wrap items-end gap-7">
         {children}
         <Mascot size={128} light mood={mood} finds={finds} lines={lines} />
       </div>
@@ -66,7 +66,17 @@ function Banner({
 }
 
 async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
-  if (stats.services === 0)
+  if (stats.services === 0) {
+    const me = await getMe();
+    if (!me.teams.some((t) => t.role === "admin"))
+      return (
+        <Banner
+          title="No services yet"
+          text="A team admin adds services. Ask one to add your team’s repositories."
+          action={{ href: "/settings", label: "See your team" }}
+          lines={["Hi, I’m Dex. I keep hold of every package you use.", "Ask a team admin to give me a repository."]}
+        />
+      );
     return (
       <Banner
         title="Add your first service"
@@ -75,6 +85,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
         lines={["Hi, I’m Dex. I keep hold of every package you use.", "Give me a repository and I’ll check it."]}
       />
     );
+  }
   if (stats.packages === 0)
     return (
       <Banner
@@ -112,12 +123,9 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
       mood={stats.critical_vulns > 0 ? "worried" : "happy"}
       finds
       title={`Upgrade ${step.package} first`}
-      text={`One upgrade clears ${step.new_coverage} of the ${team.name} team’s ${total} open findings. Go from ${step.from_version} to ${step.to_version}.`}
+      text={`One upgrade clears ${step.new_coverage} of the ${team.name} team’s ${total} open findings (a finding is one vulnerability in one service). Go from ${step.from_version} to ${step.to_version}. It reaches ${step.services_affected.join(", ")}.`}
       action={{ href: `/remediation?team_id=${team.team_id}`, label: "Open the plan" }}
-      lines={[
-        stats.critical_vulns > 0 ? `${stats.critical_vulns} critical. Let’s fix those.` : "Nothing critical. Good.",
-        `It helps ${step.services_affected.join(", ")}.`,
-      ]}
+      lines={["Start with this one.", "Press the button to see the whole plan."]}
     >
       <div className="w-[190px] text-[17px] sm:w-[220px]">
         <p className="whitespace-nowrap">
@@ -148,17 +156,20 @@ export default async function OverviewPage() {
           <FirstUpgrade stats={stats} />
         </Suspense>
       </div>
+      <p className="-mt-4 mb-4 text-sm text-fg2">
+        Your teams’ services, as of each one’s latest production deployment. Waived vulnerabilities are not counted.
+      </p>
       <dl className="mb-10 grid grid-cols-2 gap-5 lg:grid-cols-4">
         <MetricCard title="Services" value={stats.services} />
         <MetricCard title="Packages in production" value={stats.packages} />
         <MetricCard title="Open vulnerabilities" value={stats.open_vulns} />
-        <MetricCard title="Critical" value={stats.critical_vulns} tone="crit" />
+        <MetricCard title="Critical vulnerabilities" value={stats.critical_vulns} tone="crit" />
       </dl>
       {services.length > 0 && (
         <div className="grid gap-x-12 gap-y-9 lg:grid-cols-2">
           <section aria-labelledby="exposed-h">
             <h2 id="exposed-h" className="mb-2">
-              {exposed.length ? "Most exposed services" : "Services by packages"}
+              {exposed.length ? "Most exposed services (open vulnerabilities)" : "Services by package count"}
             </h2>
             <Bars
               rows={

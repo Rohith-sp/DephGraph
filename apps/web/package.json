@@ -10,7 +10,7 @@
     "gen:api": "${PYTHON:-python} ../../scripts/export_openapi.py | openapi-typescript -o src/lib/api-schema.ts"
   },
   "dependencies": {
-    "@sentry/nextjs": "11.10.0",
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
     "class-variance-authority": "0.7.0",

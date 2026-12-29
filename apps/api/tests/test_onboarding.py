@@ -616,9 +616,13 @@ async def test_private_repo_needs_the_callers_own_github_access(client, auth_use
             repo.respond(200, json={"id": 5, "private": True})
             sid = public.json()["data"]["service_id"]
             patch = {"repo_url": body["repo_url"]}
-            assert (await client.patch(f"/services/{sid}", json=patch, headers=h)).status_code == 403
+            assert (
+                await client.patch(f"/services/{sid}", json=patch, headers=h)
+            ).status_code == 403
             role.respond(200, json={"permission": "read"})
-            assert (await client.patch(f"/services/{sid}", json=patch, headers=h)).status_code == 200
+            assert (
+                await client.patch(f"/services/{sid}", json=patch, headers=h)
+            ).status_code == 200
     finally:
         await sql("DROP TABLE auth.identities")
 

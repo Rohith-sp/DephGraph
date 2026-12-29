@@ -519,6 +519,16 @@ async def test_deleting_the_last_manifest_empties_the_service_once(client, auth,
     assert (await client.get("/services/1/graph", headers=auth)).json()["data"]["nodes"] == []
 
 
+async def test_a_manifest_with_no_packages_left_empties_the_service(client, reseed):
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["requirements.txt"])
+        raw(router, "requirements.txt", "")
+        await post(client, push(), event="push", headers_extra=hdr())
+    assert await scalar(LATEST_PACKAGES) == 0
+
+
 async def test_an_unreadable_manifest_keeps_the_last_import(client, reseed):
     before = await deployments(1)
     with mock_upstreams() as router:

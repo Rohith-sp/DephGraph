@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { addService } from "@/app/actions";
 import { MascotBusy } from "@/components/mascot/MascotArt";
-import { importMessage } from "@/components/settings/Forms";
+import { toastImport } from "@/components/settings/Forms";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -30,7 +30,7 @@ export function RepoPicker({ repos, teams }: Props) {
       const r = await addService(team, repo.url, "", "");
       if (!r.ok) return void toast.error(r.error);
       const created = r.value as { service_id: number; import_status?: string | null };
-      toast.success(importMessage(created.import_status, repo.full_name));
+      toastImport(created.import_status, repo.full_name);
       router.push(`/services/${created.service_id}`);
     });
   };
@@ -72,10 +72,10 @@ export function RepoPicker({ repos, teams }: Props) {
                     size="sm"
                     variant="outline"
                     disabled={pending}
-                    aria-label={`Scan ${r.full_name}`}
+                    aria-label={`Add ${r.full_name}`}
                     onClick={() => add(r)}
                   >
-                    {pending && adding === r.id ? "Scanning…" : "Scan"}
+                    {pending && adding === r.id ? "Adding…" : "Add"}
                   </Button>
                 )}
               </span>

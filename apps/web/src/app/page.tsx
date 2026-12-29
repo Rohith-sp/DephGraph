@@ -45,7 +45,7 @@ const CLEANUP = [
 
 const Scan = ({ className }: { className?: string }) => (
   <Link href="/login" className={cn(buttonVariants({ size: "lg" }), className)}>
-    Scan a project
+    Add a repository
   </Link>
 );
 
@@ -98,8 +98,11 @@ export default function LandingPage() {
               />
             </div>
           </div>
-          <div role="img" aria-label="DephGraph listing the vulnerable packages of a service, and how uuid 1.2.2 arrived through handlebars and axios">
-            <ProductShot />
+          <div>
+            <div role="img" aria-label="DephGraph listing the vulnerable packages of a service, and how tinyid 1.2.2 arrived through templ8 and fetchkit">
+              <ProductShot />
+            </div>
+            <p className="mt-3 text-center text-sm text-fg2">Illustration with example packages, not real advisories.</p>
           </div>
         </main>
       </div>
@@ -107,17 +110,17 @@ export default function LandingPage() {
       <section id="what-it-does" aria-label="What it does" className={cn(wrap, "scroll-mt-16 grid gap-12 py-16 md:grid-cols-3 lg:gap-16 lg:py-20")}>
         <Feature title="Trace it" text="See the exact path from a vulnerable package to your service.">
           <div className={cn(mini, "items-center")}>
-            <span className={cn(chip, "bg-card")}>handlebars</span>
+            <span className={cn(chip, "bg-card")}>templ8</span>
             <span className="h-0.5 min-w-2 flex-1 bg-accent/30" />
-            <span className={cn(chip, "bg-card")}>axios</span>
+            <span className={cn(chip, "bg-card")}>fetchkit</span>
             <span className="h-0.5 min-w-2 flex-1 bg-accent/30" />
-            <span className={cn(chip, "bg-crit text-white")}>uuid</span>
+            <span className={cn(chip, "bg-crit text-white")}>tinyid</span>
           </div>
         </Feature>
         <Feature title="Fix it" text="Start with the one upgrade that clears the most problems.">
           <div className={cn(mini, "flex-col justify-center gap-3")}>
             <div className="flex justify-between gap-3">
-              <span className="font-medium">Upgrade werkzeug</span>
+              <span className="font-medium">Upgrade webcore</span>
               <span className="text-fg2">22 of 48 fixed</span>
             </div>
             <div className="h-3 rounded-full bg-accent/20">
@@ -128,11 +131,11 @@ export default function LandingPage() {
         <Feature title="Keep it out" text="Check new packages in the pull request, before they merge.">
           <div className={cn(mini, "flex-col justify-center gap-3")}>
             <div className="flex justify-between gap-3">
-              <span className="font-medium">werkzeug 2.0.1</span>
-              <Badge variant="medium">Advisory</Badge>
+              <span className="font-medium">webcore 2.0.1</span>
+              <Badge variant="medium">Warning</Badge>
             </div>
             <div className="flex justify-between gap-3">
-              <span className="font-medium">lodash</span>
+              <span className="font-medium">listkit</span>
               <Badge className="bg-card">Pass</Badge>
             </div>
           </div>
@@ -172,7 +175,7 @@ export default function LandingPage() {
 
       <section className="bg-accent text-on-accent">
         <div className={cn(wrap, "flex flex-wrap items-center justify-between gap-6 py-12 lg:py-16")}>
-          <h2 className={heading}>See what’s in your project</h2>
+          <h2 className={heading}>See what’s in your repositories</h2>
           <Scan className="bg-card text-fg hover:bg-raised" />
         </div>
       </section>

@@ -2,7 +2,8 @@ import { expect, test } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { apiData, apiPost, TOKEN } from "./api";
-import { reseed } from "./seed";
+import { AUTH_DISABLED, EMAIL, SIGNOUT_EMAIL } from "./credentials";
+import { addToAllTeams, reseed } from "./seed";
 
 test.skip(!TOKEN, "needs DEV_API_TOKEN");
 test.describe.configure({ mode: "serial" });
@@ -31,7 +32,11 @@ test.beforeAll(async ({ request }) => {
   totalAfter = (await apiData<Page>(request, "/vulnerabilities?page_size=1")).total;
 });
 
-test.afterAll(() => reseed());
+// The reseed drops every membership; the signed-in users (Supabase mode) must rejoin their teams.
+test.afterAll(() => {
+  reseed();
+  if (!AUTH_DISABLED) for (const email of [EMAIL, SIGNOUT_EMAIL]) addToAllTeams(email);
+});
 
 test("ingested packages appear in the service graph", async ({ page, request }) => {
   const graph = await apiData<Graph>(request, `/services/${SERVICE}/graph`);

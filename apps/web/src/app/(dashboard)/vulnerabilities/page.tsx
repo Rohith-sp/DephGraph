@@ -37,6 +37,7 @@ export default async function VulnerabilitiesPage({ searchParams }: { searchPara
   return (
     <>
       <h1>Vulnerabilities</h1>
+      <p className="mt-2 text-fg2">Open vulnerabilities in the latest production deployment of your teams’ services. Waived ones are hidden.</p>
       {first.total === 0 ? (
         <div className="mt-6 flex items-center gap-5">
           <Mascot

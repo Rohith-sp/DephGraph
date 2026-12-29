@@ -24,7 +24,9 @@ bearer = HTTPBearer(auto_error=False)
 
 
 _jwks: dict[str, dict[str, Any]] = {}  # kid -> JWK
-_jwks_fetched = -math.inf  # never; 0.0 would read as "just now" on a machine that booted seconds ago
+_jwks_fetched = (
+    -math.inf
+)  # never; 0.0 would read as "just now" on a machine that booted seconds ago
 _jwks_lock = asyncio.Lock()
 _JWKS_ALGS = {"ES256": "EC", "RS256": "RSA"}  # alg -> JWK kty
 JWKS_COOLDOWN = 30  # seconds between refetches, so forged kids cannot hammer Supabase

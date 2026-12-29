@@ -2,22 +2,22 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
 const ROWS = [
-  { severity: "critical", label: "Critical", name: "uuid 1.2.2", score: "9.1" },
-  { severity: "high", label: "High", name: "axios 3.0.7", score: "8.8" },
-  { severity: "high", label: "High", name: "moment 4.1.6", score: "7.2" },
-  { severity: "medium", label: "Medium", name: "handlebars 0.1.0", score: "5.9" },
+  { severity: "critical", label: "Critical", name: "tinyid 1.2.2", score: "9.1" },
+  { severity: "high", label: "High", name: "fetchkit 3.3.0", score: "8.8" },
+  { severity: "high", label: "High", name: "chrono-lite 4.1.6", score: "7.2" },
+  { severity: "medium", label: "Medium", name: "templ8 0.1.0", score: "5.9" },
 ] as const;
 
 const PATH = [
   { name: "checkout-web", note: "your service" },
-  { name: "handlebars 0.1.0", note: "you installed this" },
-  { name: "axios 3.3.0", note: "came with handlebars" },
-  { name: "uuid 1.2.2", note: "came with axios" },
+  { name: "templ8 0.1.0", note: "you installed this" },
+  { name: "fetchkit 3.3.0", note: "came with templ8" },
+  { name: "tinyid 1.2.2", note: "came with fetchkit" },
 ];
 
 const panel = "rounded-2xl bg-card ring-1 ring-[#b9cbf0]";
 
-// A drawing of the product with the seeded sample service, not live data.
+// A drawing of the product with invented packages, not live data.
 export function ProductShot() {
   return (
     <div className="relative mx-auto w-full max-w-[600px] sm:h-[578px]">
@@ -45,7 +45,7 @@ export function ProductShot() {
           "relative -mt-3.5 ml-auto w-[80%] p-5 shadow-[0_34px_70px_-16px_#14295766] sm:absolute sm:bottom-0 sm:right-0 sm:mt-0 sm:w-[56%] sm:p-6",
         )}
       >
-        <p className="text-lg font-semibold tracking-[-0.015em]">How uuid got in</p>
+        <p className="text-lg font-semibold tracking-[-0.015em]">How tinyid got in</p>
         <ol className="mb-[18px] mt-4">
           {PATH.map((p, i) => {
             const last = i === PATH.length - 1;
@@ -61,7 +61,7 @@ export function ProductShot() {
             );
           })}
         </ol>
-        <p className="rounded-lg bg-accent py-2.5 text-center font-medium text-on-accent">Upgrade uuid to 1.9.9</p>
+        <p className="rounded-lg bg-accent py-2.5 text-center font-medium text-on-accent">Upgrade tinyid to 1.9.9</p>
       </div>
     </div>
   );

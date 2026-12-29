@@ -176,9 +176,10 @@ async def _import_at(
         for name, ecosystem, content in files:
             try:
                 parse_manifest(ecosystem, content, name)
+                # an emptied file is readable, but IngestRequest refuses ""
                 bodies.append(
                     IngestRequest(
-                        service_id=sid, ecosystem=ecosystem, content=content, filename=name  # type: ignore[arg-type]
+                        service_id=sid, ecosystem=ecosystem, content=content or "\n", filename=name  # type: ignore[arg-type]
                     )
                 )
             except (ValueError, ValidationError):
@@ -190,6 +191,9 @@ async def _import_at(
             except HTTPException as e:
                 if e.status_code != 422:
                     raise  # Mongo/DB trouble: let the delivery be retried
+                if e.detail == "No versioned packages found in manifest":
+                    await still_head()
+                    await record_empty(session, sid)
                 log.warning("import_manifests_empty", service=sid, sha=sha)
         elif not files:  # not when a manifest is there but unreadable: then the last import stays
             await still_head()

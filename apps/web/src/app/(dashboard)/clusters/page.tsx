@@ -12,7 +12,7 @@ export default async function ClustersPage() {
     <>
       <h1>Clusters</h1>
       <p className="mt-2 text-fg2">
-        Packages that do similar jobs sit close together. Pick a group to see where a service carries more than one.
+        Clusters group packages that do similar jobs. Pick a cluster to see which services use more than one of them.
       </p>
       {clusters.length === 0 ? (
         <div className="mt-6 flex items-center gap-5">

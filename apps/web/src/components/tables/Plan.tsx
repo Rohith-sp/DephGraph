@@ -74,7 +74,7 @@ export function Plan({ teamId, steps, total }: { teamId: number; steps: Remediat
                 </p>
                 <details className="text-xs text-fg2">
                   <summary className="w-fit cursor-pointer underline-offset-[3px] hover:underline">
-                    {step.vulns_fixed.length} {step.vulns_fixed.length === 1 ? "advisory" : "advisories"}
+                    {step.vulns_fixed.length} {step.vulns_fixed.length === 1 ? "vulnerability" : "vulnerabilities"}
                   </summary>
                   <span className="break-words">{step.vulns_fixed.join(", ")}</span>
                 </details>
@@ -105,10 +105,10 @@ export function Plan({ teamId, steps, total }: { teamId: number; steps: Remediat
       </ol>
       <div className="flex flex-wrap items-center gap-4">
         <Button onClick={save} disabled={pending} variant={tracked.length ? "outline" : "default"}>
-          {tracked.length ? "Save as a new plan" : "Save plan"}
+          {tracked.length ? "Start a new plan" : "Save plan"}
         </Button>
         <p role="status" className="text-fg2">
-          {tracked.length > 0 ? `${done} of ${tracked.length} upgrades done` : "Save it to tick upgrades off as you go."}
+          {tracked.length > 0 ? `${done} of ${tracked.length} upgrades done. Starting a new plan clears these ticks.` : "Save it to tick upgrades off as you go."}
         </p>
       </div>
     </>

@@ -6,7 +6,7 @@ test.describe("signed out", () => {
   test("landing page explains the product and leads to sign-in", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Find the risk you didn’t install");
-    await page.getByRole("link", { name: "Scan a project" }).first().click();
+    await page.getByRole("link", { name: "Add a repository" }).first().click();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("button", { name: "Continue with GitHub" })).toBeVisible();
     await page.getByRole("link", { name: "Forgot password?" }).click();

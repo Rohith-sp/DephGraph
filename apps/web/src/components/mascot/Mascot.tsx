@@ -75,11 +75,14 @@ export function Mascot({ size = 112, mood = "happy", finds, light, play, aside, 
         className={cn(
           "pointer-events-none absolute z-10 w-max max-w-[230px]",
           aside ? "right-0 top-full mt-2 lg:bottom-auto lg:left-full lg:right-auto lg:top-1/2 lg:ml-4 lg:mt-0" : "bottom-full right-0 mb-4",
-          line && "mascot-bubble rounded-xl bg-card px-3.5 py-2.5 text-sm font-medium leading-snug text-fg shadow-[0_10px_30px_-8px_#14295766] ring-1 ring-[#b9cbf0]",
         )}
-        key={said}
       >
-        {line}
+        <span
+          key={said}
+          className={cn("block", line && "mascot-bubble rounded-xl bg-card px-3.5 py-2.5 text-sm font-medium leading-snug text-fg shadow-[0_10px_30px_-8px_#14295766] ring-1 ring-[#b9cbf0]")}
+        >
+          {line}
+        </span>
       </p>
       <button type="button" onClick={press} aria-label="Dex, the DephGraph octopus. Press to hear from it." className="block cursor-pointer rounded-2xl">
         <MascotArt

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Mascot } from "@/components/mascot/Mascot";
 import { Plan } from "@/components/tables/Plan";
 import { tab } from "@/components/ui/tabs";
@@ -43,7 +44,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             {total} findings
           </p>
           <p className="text-fg2">
-            Each step picks the package that clears the most findings still open.
+            A finding is one vulnerability in one service, so one vulnerability in three services counts three times. Each step picks the package that clears the most findings still open.
             {fixed < total && " The rest have no fixed version yet."}
           </p>
           <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} />
@@ -59,9 +60,16 @@ async function Nothing() {
     <div className="flex items-center gap-5">
       <Mascot size={96} />
       <p className="max-w-[28em] text-fg2">
-        {stats?.packages === 0
-          ? "No packages yet. A plan appears once a service has been imported."
-          : "No upgrade to plan for this team: nothing is open, or what is open has no fixed version yet."}
+        {stats?.packages === 0 ? (
+          "No packages yet. A plan appears once a service has been imported."
+        ) : (
+          <>
+            No upgrade to plan for this team. Either nothing is open, or no fixed version exists yet.{" "}
+            <Link href="/vulnerabilities" className="underline underline-offset-[3px]">
+              Check Vulnerabilities for anything marked “no fix yet”
+            </Link>
+          </>
+        )}
       </p>
     </div>
   );

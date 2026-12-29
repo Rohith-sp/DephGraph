@@ -13,22 +13,32 @@ test("a non-numeric service id is a 404 page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Not found" })).toBeVisible();
 });
 
+// "/" is the landing page signed out; signed in, middleware sends it on to /overview.
 test("an address that matches no page leads back home", async ({ page }) => {
   await page.goto("/no-such-page");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-  await clickToUrl(page, page.getByRole("link", { name: "Back to home" }), /\/$/);
+  await clickToUrl(page, page.getByRole("link", { name: "Back to home" }), AUTH_DISABLED ? /\/$/ : /\/overview$/);
 });
 
-for (const [path, name, to] of [
-  ["/login", "Back to home", /\/$/],
-  ["/register", "Back to home", /\/$/],
-  ["/forgot-password", "Back to sign in", /\/login$/],
-  ["/reset-password", "Back to overview", /\/overview$/],
-] as const)
-  test(`${path} has a way back`, async ({ page }) => {
-    await page.goto(path);
-    await clickToUrl(page, page.getByRole("link", { name }), to);
-  });
+// Signed out: with a session, middleware sends the sign-in pages to /overview.
+test.describe("signed out", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  for (const [path, name, to] of [
+    ["/login", "Back to home", /\/$/],
+    ["/register", "Back to home", /\/$/],
+    ["/forgot-password", "Back to sign in", /\/login$/],
+  ] as const)
+    test(`${path} has a way back`, async ({ page }) => {
+      await page.goto(path);
+      await clickToUrl(page, page.getByRole("link", { name }), to);
+    });
+});
+
+test("/reset-password has a way back", async ({ page }) => {
+  await page.goto("/reset-password");
+  await clickToUrl(page, page.getByRole("link", { name: "Back to overview" }), /\/overview$/);
+});
 
 test.describe("API down", () => {
   test.skip(!AUTH_DISABLED, "second server runs without auth only in AUTH_DISABLED mode");

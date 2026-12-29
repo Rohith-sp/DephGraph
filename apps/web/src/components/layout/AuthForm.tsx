@@ -33,7 +33,7 @@ export function AuthForm({ mode, initialError, next = "/overview" }: { mode: Mod
     setError("");
     setInfo("");
     if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
-      return setError("Auth is not configured");
+      return setError("Sign-in is not set up on this server. Tell your DephGraph admin.");
     }
     setBusy(true);
     const auth = createClient().auth;

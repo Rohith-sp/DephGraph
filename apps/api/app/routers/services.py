@@ -7,7 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import CurrentMember, Member, get_current_user, github_user_id, on_supabase
+from app.auth import (
+    CurrentMember,
+    Member,
+    get_current_user,
+    github_user_id,
+    on_supabase,
+)
 from app.config import settings
 from app.database import DbSession
 from app.schemas.analysis import GraphOut, PrunableOut, RisksOut, ServiceOut
@@ -215,7 +221,8 @@ async def _verify_repo(
             account = await github_user_id(member.user_id, session)
             if account is None:
                 raise HTTPException(
-                    403, f"Connect GitHub first: {full_name} is private and we must check your access"
+                    403,
+                    f"Connect GitHub first: {full_name} is private and we must check your access",
                 )
             if not await github.user_can_read(client, full_name, token, account):
                 raise HTTPException(403, f"Your GitHub account has no access to {full_name}")

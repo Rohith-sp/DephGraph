@@ -23,11 +23,12 @@ import type { Result } from "@/lib/run";
 function useAction() {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const act = (fn: () => Promise<Result<unknown>>, done: string | ((v: unknown) => string), then?: (v: unknown) => void) =>
+  const act = (fn: () => Promise<Result<unknown>>, done: string | ((v: unknown) => void), then?: (v: unknown) => void) =>
     start(async () => {
       const r = await fn();
       if (!r.ok) return void toast.error(r.error);
-      toast.success(typeof done === "function" ? done(r.value) : done);
+      if (typeof done === "function") done(r.value);
+      else toast.success(done);
       then?.(r.value);
       router.refresh();
     });
@@ -138,7 +139,9 @@ export function MemberControls({
         size="sm"
         aria-label={`Remove ${label}`}
         disabled={pending}
-        onClick={() => act(() => removeMember(teamId, userId), "Member removed")}
+        onClick={() => {
+          if (confirm(`Remove ${label} from the team?`)) act(() => removeMember(teamId, userId), "Member removed");
+        }}
       >
         Remove
       </Button>
@@ -146,7 +149,7 @@ export function MemberControls({
   );
 }
 
-export function importMessage(status: string | null | undefined, repo: string) {
+function importMessage(status: string | null | undefined, repo: string) {
   switch (status) {
     case "imported":
     case "unchanged":
@@ -162,6 +165,13 @@ export function importMessage(status: string | null | undefined, repo: string) {
   }
 }
 
+/** A missing import has a reason and a next step, so that warning stays until dismissed. */
+export function toastImport(status: string | null | undefined, repo: string) {
+  const message = importMessage(status, repo);
+  if (status === "no_manifest" || status === "not_installed" || status === "failed") toast.warning(message, { duration: Infinity, closeButton: true });
+  else toast.success(message);
+}
+
 export function AddServiceForm({ teams }: { teams: { team_id: number; name: string }[] }) {
   const { pending, act } = useAction();
   return (
@@ -174,7 +184,7 @@ export function AddServiceForm({ teams }: { teams: { team_id: number; name: stri
         const repo = String(f.get("repo"));
         act(
           () => addService(Number(f.get("team")), repo, String(f.get("name")), String(f.get("root"))),
-          (v) => importMessage((v as { import_status?: string | null }).import_status, repo),
+          (v) => toastImport((v as { import_status?: string | null }).import_status, repo),
           () => form.reset(),
         );
       }}
@@ -259,7 +269,9 @@ export function RevokeToken({ serviceId, tokenId, name }: { serviceId: number; t
       size="sm"
       aria-label={`Revoke ${name}`}
       disabled={pending}
-      onClick={() => act(() => revokeToken(serviceId, tokenId), "Token revoked")}
+      onClick={() => {
+        if (confirm(`Revoke ${name}? Collectors using it stop sending data.`)) act(() => revokeToken(serviceId, tokenId), "Token revoked");
+      }}
     >
       Revoke
     </Button>
