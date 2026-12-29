@@ -23,7 +23,9 @@ ROUNDS = 6  # fixed versions to try per package before giving up
 OSV_BUDGET = 10  # seconds
 PYPI_BUDGET = 10
 PYPI_URL = "https://pypi.org/pypi"
-OSV_TTL = 3600  # seconds one version's OSV answer is reused, by every team: OSV data is public
+# seconds one version's OSV answer is reused, by every team (OSV data is public); a day, like the
+# daily advisory sync. A fix PR asks OSV again.
+OSV_TTL = 86400
 
 Package = tuple[str, str]  # ecosystem, name
 

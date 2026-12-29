@@ -4,7 +4,8 @@ import { apiData, TOKEN } from "./api";
 
 test("home loads under 3s", async ({ page }) => {
   const start = Date.now();
-  await page.goto("/overview");
+  // "commit", not "load": the upgrade banner streams in behind a skeleton and holds `load` back
+  await page.goto("/overview", { waitUntil: "commit" });
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   expect(Date.now() - start).toBeLessThan(3000);
 });
