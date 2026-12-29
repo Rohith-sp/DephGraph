@@ -4,12 +4,14 @@ from typing import Any
 import httpx
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pymongo.errors import PyMongoError
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.auth import CurrentMember, Member, get_current_user
 from app.config import settings
-from app.database import DbSession
+from app.database import DbSession, get_mongo
+from app.models.mongo import raw_manifests
 from app.schemas.analysis import GraphOut, PrunableOut, RisksOut, ServiceOut
 from app.schemas.common import BigId, Envelope, ok
 from app.schemas.teams import (
@@ -48,11 +50,39 @@ def language_sql(deploy_seq: str) -> str:
         WHERE (r.service_id, r.deploy_seq) = (s.service_id, {deploy_seq}))) AS language"""
 
 
+async def _last_errors(ids: list[int]) -> dict[int, str]:
+    """Why each service's last upload or import was refused, where that was recorded."""
+    try:
+        cursor = await raw_manifests().aggregate(
+            [
+                {"$match": {"service_id": {"$in": ids}}},
+                {"$sort": {"updated_at": -1}},
+                {"$group": {"_id": "$service_id", "error": {"$first": "$error"}}},
+            ]
+        )
+        # only refusals (422) were written for the user; a successful upload clears `error`
+        found = {
+            d["_id"]: d["error"].removeprefix("422: ")
+            async for d in cursor
+            if (d["error"] or "").startswith("422: ")
+        }
+        # an import refused before anything was stored (an unreadable include or lockfile)
+        refused = get_mongo()["import_sources"].find({"_id": {"$in": ids}, "error": {"$ne": None}})
+        async for d in refused:
+            found[d["_id"]] = d["error"]
+    except PyMongoError as e:
+        log.warning("raw_store_unavailable", error=str(e))
+        return {}
+    return found
+
+
 @router.get("", response_model=Envelope[list[ServiceOut]])
 async def list_services(request: Request, session: DbSession, member: CurrentMember) -> Response:
-    return await cached_json(
-        request,
-        lambda: json_rows(
+    complete = True
+
+    async def build() -> str:
+        nonlocal complete
+        found = await json_rows(
             session,
             f"""
             WITH {LATEST},
@@ -73,7 +103,8 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
                      AS critical_count,
                    (ARRAY['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'])[MIN(array_position(
                      ARRAY['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], sv.severity::text))]
-                     AS worst_severity
+                     AS worst_severity,
+                   NULL AS last_error
             FROM service s
             JOIN team t ON t.team_id = s.team_id
             LEFT JOIN sv ON sv.service_id = s.service_id
@@ -82,10 +113,17 @@ async def list_services(request: Request, session: DbSession, member: CurrentMem
             ORDER BY s.service_id
             """,
             **team_params(member),
-        ),
-        member,
-        ver="v3:",  # v2 lacks the derived language
-    )
+        )
+        services = json.loads(found)
+        empty = [s["service_id"] for s in services if not s["package_count"]]
+        if not empty:
+            return found
+        complete = False  # a refused import bumps no cache version: ask again next time
+        errors = await _last_errors(empty)
+        return json.dumps([{**s, "last_error": errors.get(s["service_id"])} for s in services])
+
+    # v3 lacks last_error
+    return await cached_json(request, build, member, ver="v4:", keep=lambda: complete)
 
 
 @router.get("/{service_id}/graph", response_model=Envelope[GraphOut])

@@ -21,6 +21,7 @@ class ServiceOut(BaseModel):
     vuln_count: int
     critical_count: int
     worst_severity: Severity | None  # None: nothing open, or nothing scored
+    last_error: str | None = None  # why the last import was refused; only without packages
 
 
 class GraphService(BaseModel):

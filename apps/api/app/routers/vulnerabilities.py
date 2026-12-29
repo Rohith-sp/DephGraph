@@ -28,16 +28,26 @@ router = APIRouter(dependencies=[Depends(get_current_user)], tags=["vulnerabilit
 
 SORT_COLUMNS = {"cvss_score": "v.cvss_score", "published_at": "v.published_at"}  # whitelist
 LIKE_ESCAPES = str.maketrans({c: f"\\{c}" for c in "\\%_"})  # search text is literal
+
+
 # `mine`: (vuln, package, service) hits in the caller's latest production deployments. A vulnerability
 # is visible only if it has a hit, and its counts are within the caller's teams. Waived hits do not
 # count, as in the overview, the plan and the alerts.
-MINE = f"""{LATEST},
+def _mine(extra: str = "") -> str:
+    return f"""{LATEST},
 mine AS (
   SELECT DISTINCT a.vuln_id, a.package_id, a.version_string, a.fixed_in, l.service_id
   FROM latest l
   JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)
   JOIN affects a ON (a.package_id, a.version_string) = (r.package_id, r.version_string)
-  WHERE l.service_id IN ({MY_SERVICES}) AND {not_waived('a.vuln_id', 'l.service_id')})"""
+  WHERE l.service_id IN ({MY_SERVICES}) AND {not_waived('a.vuln_id', 'l.service_id')} {extra})"""
+
+
+MINE = _mine()
+# the list narrowed to one service: its hits, counts and filters see that service only
+MINE_OF_SERVICE = _mine(
+    "AND (CAST(:service AS BIGINT) IS NULL OR l.service_id = CAST(:service AS BIGINT))"
+)
 SELECT = """
 SELECT v.vuln_id, v.osv_id, v.title, v.severity, v.cvss_score, v.published_at,
   (SELECT COUNT(DISTINCT m.package_id) FROM mine m WHERE m.vuln_id = v.vuln_id)
@@ -64,8 +74,7 @@ FROM vulnerability v""",
 BAND = "coalesce(nullif(v.severity, 'NONE'), 'UNSCORED')"
 SEVERITY = f"AND (CAST(:severity AS TEXT) IS NULL OR {BAND} = CAST(:severity AS TEXT))"
 FILTERS = """
-WHERE EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id
-              AND (CAST(:service AS BIGINT) IS NULL OR m.service_id = CAST(:service AS BIGINT)))
+WHERE EXISTS (SELECT 1 FROM mine m WHERE m.vuln_id = v.vuln_id)
   AND (CAST(:q AS TEXT) IS NULL OR v.osv_id ILIKE CAST(:q AS TEXT) OR v.title ILIKE CAST(:q AS TEXT)
        OR EXISTS (SELECT 1 FROM mine m JOIN package p ON p.package_id = m.package_id
                   WHERE m.vuln_id = v.vuln_id AND p.name ILIKE CAST(:q AS TEXT)))
@@ -91,7 +100,7 @@ async def list_vulnerabilities(
     async def build() -> str:
         found = await session.execute(
             text(f"""
-            WITH {MINE}
+            WITH {MINE_OF_SERVICE}
             SELECT (SELECT coalesce(json_agg(i), '[]'::json)::text FROM (
                       {ROW_SELECT} {FILTERS} {SEVERITY}
                       ORDER BY {SORT_COLUMNS[sort]} {order.upper()} NULLS LAST, v.vuln_id
@@ -115,7 +124,9 @@ async def list_vulnerabilities(
         total = counts[severity] if severity else sum(counts.values())
         return f'{{"items":{items},"total":{total},"page":{page.page},"page_size":{page.page_size},"severity_counts":{json.dumps(counts)}}}'
 
-    return await cached_json(request, build, member, ver="v3:")  # v2 lacks package descriptions
+    return await cached_json(
+        request, build, member, ver="v4:"
+    )  # v3 lists other services' hits under ?service=
 
 
 @router.get("/vulnerabilities/{vuln_id}", response_model=Envelope[VulnDetail])

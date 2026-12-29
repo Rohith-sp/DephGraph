@@ -30,9 +30,7 @@ def test_package_json():
         "react-dom": "18.2.0",
         "axios": "1.4.0",
         "lodash": "4.17.0",
-        "typescript": "5.1.6",
-        "eslint": "8.0.0",
-    }  # devDependencies included, "latest" skipped
+    }  # devDependencies excluded, "latest" skipped
 
 
 def test_cargo_toml():
@@ -41,8 +39,7 @@ def test_cargo_toml():
         "tokio": "1.28",
         "serde": "1.0",
         "serde_json": "1.0.96",
-        "criterion": "0.5",
-    }  # path dependency skipped
+    }  # path dependency and dev-dependencies skipped
 
 
 def test_go_mod():

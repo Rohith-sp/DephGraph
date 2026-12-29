@@ -22,8 +22,7 @@ from tests.test_pr_gate_queue import CRON, make_due, row
 from tests.upstream import mock_upstreams
 
 FIXTURES = Path(__file__).parent / "fixtures"
-# without its `-r base.txt`: these tests serve one file, and an unreadable include fails an import
-REQS = (FIXTURES / "requirements_flask.txt").read_text().replace("-r base.txt\n", "")
+REQS = (FIXTURES / "requirements_flask.txt").read_text()
 REPO = "acme/api-gateway"  # seeded service 1 (team 1), root_path ''
 SHA = "a" * 40
 

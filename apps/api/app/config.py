@@ -90,6 +90,11 @@ class Settings(BaseSettings):
         """Vercel is always production, whatever ENVIRONMENT says."""
         return self.environment == "production" or self.serverless
 
+    @property
+    def openapi_url(self) -> str | None:
+        """None in production, which also turns /docs and /redoc off."""
+        return None if self.production else "/openapi.json"
+
     @model_validator(mode="after")
     def production_guards(self) -> "Settings":
         """Refuse to start a production deployment that still carries a dev default."""

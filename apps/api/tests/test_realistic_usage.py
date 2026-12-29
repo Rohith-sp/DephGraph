@@ -16,7 +16,6 @@ from tests.upstream import mock_upstreams
 REQUIREMENTS = r"""
 # pip-compile --generate-hashes
 --index-url https://pypi.example/simple
--r base.txt
 -e .
 flask[async]==2.3.2 ; python_version >= "3.8" \
     --hash=sha256:aaaa \
@@ -111,7 +110,6 @@ def test_package_json_workspaces_and_ranges():
         "left-pad": "1.0",
         "express": "4.0.0",
         "@scope/ui": "2.1.0",
-        "jest": "29.0.0",
     }
 
 
@@ -120,7 +118,6 @@ def test_cargo_workspace_renames_and_non_registry_deps():
         "tokio": "1.28",
         "rand": "0.8",
         "regex": "1",
-        "criterion": "0.5",
         "serde": "1.0",  # [workspace.dependencies]
     }
 
@@ -157,8 +154,8 @@ def post(client, auth, service_id, eco, content, name="m"):
 async def test_four_ecosystems_across_four_services(client, auth, reseed):
     plan = [
         (1, "pypi", REQUIREMENTS, 7),
-        (2, "npm", PACKAGE_JSON, 6),
-        (3, "cargo", CARGO, 5),
+        (2, "npm", PACKAGE_JSON, 5),
+        (3, "cargo", CARGO, 4),
         (4, "go", GO_MOD, 4),
     ]
     with quiet_upstreams():

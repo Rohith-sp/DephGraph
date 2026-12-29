@@ -69,12 +69,13 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                   <Link href={`/services/${s.service_id}`} className="font-medium underline-offset-4 hover:text-accent hover:underline">
                     {s.name}
                   </Link>
+                  {s.last_error && <p className="max-w-[34em] whitespace-normal break-words text-sm text-crit">Last import failed: {s.last_error}</p>}
                 </TD>
                 <TD className="hidden md:table-cell">{s.team_name}</TD>
                 <TD className="hidden md:table-cell">{languageName(s.language) ?? <span className="text-fg2">No packages yet</span>}</TD>
-                <TD className="hidden text-right md:table-cell">{s.package_count}</TD>
-                <TD className="text-right">{s.vuln_count}</TD>
-                <TD className="hidden text-right md:table-cell">{s.critical_count}</TD>
+                <TD className="hidden text-right md:table-cell">{s.package_count.toLocaleString("en-US")}</TD>
+                <TD className="text-right">{s.vuln_count.toLocaleString("en-US")}</TD>
+                <TD className="hidden text-right md:table-cell">{s.critical_count.toLocaleString("en-US")}</TD>
                 <TD>
                   {s.package_count === 0 ? (
                     <span className="text-fg2">No packages</span>

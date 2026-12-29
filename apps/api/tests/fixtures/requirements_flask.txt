@@ -1,5 +1,4 @@
 # Flask app deps
--r base.txt
 --index-url https://pypi.org/simple
 Flask==2.0.1
 Werkzeug==2.0.1  # pinned

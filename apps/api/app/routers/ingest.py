@@ -39,6 +39,7 @@ from app.services.manifest_parser import (
     PkgRef,
     is_lockfile,
     parse_manifest,
+    unread_requirements,
 )
 from app.services.packages import upsert_packages as _upsert_packages
 from app.services.queries import chunks, latest_seq, lock_service, require_service, rows
@@ -458,6 +459,14 @@ async def ingest_manifest(
     """
     async with session.begin():
         await require_service(session, body.service_id, member)
+    if body.ecosystem == "pypi" and (missing := unread_requirements(body.content)):
+        # recording without them would make their vulnerabilities vanish
+        raise HTTPException(
+            422,
+            f"{body.filename or 'The requirements file'} includes {', '.join(missing)}, which "
+            "cannot be read from a single upload. Put those lines into this file, or import the "
+            "service from its repository.",
+        )
     return ok(await ingest(session, body))
 
 

@@ -216,7 +216,8 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
                     onClick={() => setPicked(n.id === picked ? null : n.id)}
                     title={n.description ? `${name(n)}: ${n.description}` : name(n)}
                     className={cn(
-                      "h-[30px] w-fit max-w-[260px] truncate rounded-[5px] px-2 text-left text-sm font-medium transition-[opacity,background-color,color]",
+                      flat ? "min-h-[30px] break-all py-1" : "h-[30px] truncate", // the tree's links need one line
+                      "w-fit max-w-[260px] rounded-[5px] px-2 text-left text-sm font-medium transition-[opacity,background-color,color]",
                       on ? (bad ? "bg-crit text-white" : "bg-accent text-on-accent") : cn("hover:bg-raised", bad && "text-crit"),
                       !plain && !on && !lit.has(n.id) && "opacity-25 hover:opacity-100",
                     )}

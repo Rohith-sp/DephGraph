@@ -1690,6 +1690,8 @@ export interface components {
             critical_count: number;
             /** Language */
             language: string | null;
+            /** Last Error */
+            last_error?: string | null;
             /** Name */
             name: string;
             /** Package Count */

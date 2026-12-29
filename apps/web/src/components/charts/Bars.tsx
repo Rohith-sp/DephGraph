@@ -21,7 +21,7 @@ export function Bars({ rows }: { rows: Bar[] }) {
             <span>{r.label}</span>
           )}
           <span aria-hidden className="h-5 rounded" style={{ width: `${r.value && Math.max(1.5, (r.value / max) * 100)}%`, background: r.color ?? "#2f62ea" }} />
-          <span className="text-right font-medium tabular-nums">{r.value}</span>
+          <span className="text-right font-medium tabular-nums">{r.value.toLocaleString("en-US")}</span>
         </li>
       ))}
     </ul>

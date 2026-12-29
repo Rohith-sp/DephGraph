@@ -11,7 +11,8 @@ manifest empties the service. A yarn berry
 lockfile comes with its workspaces' package.json files. The other files an import read (includes,
 workspace manifests) are kept in Mongo `import_sources`, so a push changing one imports again. A
 requirements
-file is stored with the files it includes (-r/-c) inlined; if a -r file cannot be read the import
+file is stored with the files it includes (-r/-c) inlined; if a -r file cannot be read, or a lockfile
+cannot be parsed, the import
 fails and the last one stays (an unread -c is skipped). Files come
 from the repo at that sha through a contents:read token and go through the normal ingest path.
 """
@@ -34,6 +35,7 @@ from app.services import alerts, cache, github, http
 from app.services.manifest_parser import (
     berry_workspaces,
     expand_requirements,
+    is_lockfile,
     parse_manifest,
     unread_requirements,
 )
@@ -48,7 +50,7 @@ MAX_WORKSPACES = 100  # package.json fetches per yarn berry import
 
 
 class _IncludeError(Exception):
-    """A requirements file includes something we cannot read."""
+    """A requirements include or a lockfile cannot be read: recording without it would lose packages."""
 
 
 class _StaleError(Exception):
@@ -290,6 +292,8 @@ async def _import_at(
     try:
         bodies = []
         files = await read_files(client, repo, token, svc["root_path"], sha)
+        broken: dict[str, str] = {}  # ecosystem -> why its lockfile is unreadable
+        locked: set[str] = set()
         for name, ecosystem, content in files:
             if ecosystem == "pypi" and name.lower().endswith(".txt"):
                 path = f"{svc['root_path'].strip('/')}/{name}".lstrip("/")
@@ -311,8 +315,13 @@ async def _import_at(
                         service_id=sid, ecosystem=ecosystem, content=content or "\n", filename=name  # type: ignore[arg-type]
                     )
                 )
-            except (ValueError, ValidationError):
+                if is_lockfile(ecosystem, name):
+                    locked.add(ecosystem)
+            except (ValueError, ValidationError) as e:
                 log.warning("import_manifest_skipped", service=sid, file=name, sha=sha)
+                if is_lockfile(ecosystem, name):
+                    why = "it is too large" if isinstance(e, ValidationError) else str(e)
+                    broken[ecosystem] = f"{name} could not be read: {why}"
                 continue
             if name.lower() == "yarn.lock":
                 members = await _workspace_manifests(
@@ -322,7 +331,11 @@ async def _import_at(
                     IngestRequest(service_id=sid, ecosystem="npm", content=c, filename=n)
                     for n, c in members
                 ]
-        await collection.update_one(key, {"$set": {"paths": sorted(sources)}}, upsert=True)
+        if unread := [why for eco, why in broken.items() if eco not in locked]:
+            # falling back to the manifest would silently drop every transitive dependency
+            raise _IncludeError("; ".join(unread))
+        imported = {"$set": {"paths": sorted(sources)}, "$unset": {"error": ""}}
+        await collection.update_one(key, imported, upsert=True)
         if bodies:  # every readable manifest becomes ONE deployment (a lockfile beats its manifest)
             try:
                 await ingest_many(session, bodies, still_head)
@@ -355,7 +368,7 @@ async def _import_at(
             )
         if isinstance(e, _IncludeError):  # retrying the same commit cannot help
             # a later push that only fixes the included file must import
-            add = {"$addToSet": {"paths": {"$each": sorted(sources)}}}
+            add = {"$addToSet": {"paths": {"$each": sorted(sources)}}, "$set": {"error": str(e)}}
             await collection.update_one(key, add, upsert=True)
             log.warning("import_failed", service=sid, sha=sha, error=str(e))
             return {"status": "failed", "error": str(e), "sha": sha, "team_id": svc["team_id"]}

@@ -53,5 +53,5 @@ export async function middleware(req: NextRequest) {
 
 export const config = {
   // Webhook is HMAC-authenticated in its own handler.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|api/webhooks).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|robots.txt|icon.svg|apple-icon.png|api/webhooks).*)"],
 };

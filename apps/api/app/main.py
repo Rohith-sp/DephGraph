@@ -56,7 +56,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     await close_all()
 
 
-app = FastAPI(title="DephGraph API", lifespan=lifespan)
+app = FastAPI(title="DephGraph API", lifespan=lifespan, openapi_url=settings.openapi_url)
 # add_middleware: last added is outermost, so CORS headers also land on 429/500 responses
 app.add_middleware(RateLimitMiddleware)
 app.add_middleware(RequestContextMiddleware)

@@ -1,13 +1,16 @@
 import json
 from typing import Any
 
+import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pymongo.errors import PyMongoError
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentMember, Member, get_current_user
 from app.config import settings
 from app.database import DbSession
+from app.models.mongo import raw_manifests
 from app.models.sql import RemediationAction, RemediationPlan
 from app.schemas.analysis import (
     ActionOut,
@@ -23,9 +26,11 @@ from app.schemas.analysis import (
 from app.schemas.common import BigId, Envelope, SmallId, ok
 from app.services import cache, fix_pr, github, upgrade
 from app.services.cache import cached_json
-from app.services.queries import open_vuln_rows, rows, version_key
+from app.services.manifest_parser import is_lockfile
+from app.services.queries import LATEST, open_vuln_rows, rows, version_key
 from app.services.set_cover import greedy_set_cover
 
+log = structlog.get_logger()
 router = APIRouter(
     prefix="/remediation", dependencies=[Depends(get_current_user)], tags=["remediation"]
 )
@@ -157,6 +162,47 @@ async def add_fix_prs(session: AsyncSession, team_id: int, steps: list[dict[str,
     return True
 
 
+async def drop_undeclared(session: AsyncSession, steps: list[dict[str, Any]]) -> bool:
+    """Clear `can_open_pr` where the service's stored manifest does not declare the package: a
+    lockfile ingested alone marks every package direct. The check is the edit the pull request
+    would make. A deployment with nothing stored keeps the flag. False when Mongo is unreachable."""
+    ids = list({t["service_id"] for s in steps for t in s["targets"] if t["can_open_pr"]})
+    if not ids:
+        return True
+    latest = await rows(
+        session,
+        f"WITH {LATEST} SELECT service_id, deploy_seq FROM latest WHERE service_id = ANY(:ids)",
+        ids=ids,
+    )
+    wanted = [{"service_id": r["service_id"], "deploy_seqs": r["deploy_seq"]} for r in latest]
+    stored: dict[int, list[dict[str, Any]]] = {}
+    try:
+        fields = {"service_id": 1, "ecosystem": 1, "filename": 1, "raw_content": 1}
+        async for d in raw_manifests().find({"$or": wanted}, fields):
+            stored.setdefault(d["service_id"], []).append(d)
+    except PyMongoError as e:
+        log.warning("raw_store_unavailable", error=str(e))
+        return False
+
+    def declares(doc: dict[str, Any], step: dict[str, Any]) -> bool:
+        name = doc.get("filename", "").lower()
+        if doc["ecosystem"] != step["ecosystem"] or is_lockfile(step["ecosystem"], name):
+            return False
+        if "/" in name or name == "pyproject.toml":  # a fix PR edits neither
+            return False
+        try:
+            bump = fix_pr.BUMP[step["ecosystem"]]
+            return bump(doc["raw_content"], step["package"], step["to_version"]) is not None
+        except (ValueError, AttributeError):  # not editable by hand-off, or not that format
+            return False
+
+    for s in steps:
+        for t in s["targets"]:
+            if t["can_open_pr"] and t["service_id"] in stored:
+                t["can_open_pr"] = any(declares(d, s) for d in stored[t["service_id"]])
+    return True
+
+
 @router.get("/plan/{team_id}", response_model=Envelope[list[PlanStep]])
 async def get_plan(
     team_id: BigId, request: Request, session: DbSession, member: CurrentMember
@@ -170,6 +216,7 @@ async def get_plan(
         complete = not settings.gate_live_lookup or all(s["to_version_checked"] for s in steps)
         saved = await saved_state(session, team_id)
         complete = await add_fix_prs(session, team_id, steps) and complete
+        complete = await drop_undeclared(session, steps) and complete
         for s in steps:
             s["plan_id"], s["action_seq"], s["action_status"] = saved.get(
                 f"Upgrade {s['package']} {s['from_version']}",
@@ -177,7 +224,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v7:", keep=lambda: complete)
+    return await cached_json(request, build, member, ver="v8:", keep=lambda: complete)
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)

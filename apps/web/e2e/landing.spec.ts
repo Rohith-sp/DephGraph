@@ -24,8 +24,10 @@ test("Dex lifts a package when pressed and says something", async ({ page }) => 
 
 test("the browser tab shows Dex", async ({ page, request }) => {
   await page.goto("/overview");
-  const href = await page.locator('link[rel="icon"]').first().getAttribute("href");
+  const href = await page.locator('link[rel="icon"][type="image/svg+xml"]').first().getAttribute("href");
   const icon = await request.get(href!, { maxRedirects: 0 });
   expect(icon.status()).toBe(200);
   expect(icon.headers()["content-type"]).toContain("image/svg+xml");
+  // older browsers and crawlers ask for /favicon.ico directly
+  expect((await request.get("/favicon.ico", { maxRedirects: 0 })).status()).toBe(200);
 });

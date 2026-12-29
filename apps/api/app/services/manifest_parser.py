@@ -158,13 +158,12 @@ def _clean_range(spec: str) -> str | None:
 def parse_package_json(content: str) -> list[ParsedPackage]:
     doc = json.loads(content)
     out = []
-    for section in ("dependencies", "devDependencies"):
-        for name, spec in (doc.get(section) or {}).items():
-            ver = _clean_range(str(spec))
-            if ver is None:
-                log.warning("npm_unversioned", name=name, spec=spec)
-                continue
-            out.append(ParsedPackage(name, ver))
+    for name, spec in (doc.get("dependencies") or {}).items():  # devDependencies: never production
+        ver = _clean_range(str(spec))
+        if ver is None:
+            log.warning("npm_unversioned", name=name, spec=spec)
+            continue
+        out.append(ParsedPackage(name, ver))
     return out
 
 
@@ -172,8 +171,9 @@ def parse_cargo(content: str) -> list[ParsedPackage]:
     doc = tomllib.loads(content)
     out = []
     inherited = (doc.get("workspace") or {}).get("dependencies") or {}
-    tables = [doc.get(s) for s in ("dependencies", "dev-dependencies", "build-dependencies")]
-    tables += [t.get("dependencies") for t in (doc.get("target") or {}).values()]
+    sections = ("dependencies", "build-dependencies")  # build deps are compiled in; dev are not
+    targets = [doc, *(doc.get("target") or {}).values()]
+    tables = [t.get(s) for t in targets for s in sections]
     for table in [*tables, inherited]:
         for name, spec in (table or {}).items():
             if isinstance(spec, dict) and spec.get("workspace"):
@@ -281,7 +281,9 @@ def parse_uv_lock(content: str) -> list[ParsedPackage]:
     def registry(i: int) -> bool:
         return "registry" in pkgs[i].get("source", {})
 
-    direct = {j for i in range(len(pkgs)) if not registry(i) for j in deps(i)}  # project's own deps
+    # only the project and its workspace members are roots; git/url/path packages are dependencies
+    roots = [i for i, p in enumerate(pkgs) if {"editable", "virtual"} & p.get("source", {}).keys()]
+    direct = {j for i in roots for j in deps(i)}
     prod = _walk(direct, deps)  # dev-dependencies sit under their own key, so are never reached
     return [
         ParsedPackage(
@@ -457,7 +459,11 @@ class _NoAliasLoader(yaml.SafeLoader):
 
 
 def _load_yaml(content: str) -> dict:
-    doc = yaml.load(content, _NoAliasLoader)  # noqa: S506 -- SafeLoader subclass
+    # pnpm 10+ writes its own env lockfile first, then `---` and the project's: the last one counts
+    # lockfileVersion 13 is JSON-like and tab-indented, which only the C loader takes
+    content = re.sub(r"(?m)^\t+", lambda m: " " * len(m[0]), content)
+    docs = [d for d in yaml.load_all(content, _NoAliasLoader) if d is not None]  # noqa: S506
+    doc = docs[-1] if docs else None
     if not isinstance(doc, dict):
         raise ValueError("expected a YAML mapping")
     return doc
@@ -467,11 +473,31 @@ def _pnpm_package(key: str, direct: bool, entry: dict | None) -> ParsedPackage:
     return ParsedPackage(*_pnpm_split(key), direct, tuple(map(_pnpm_split, _pnpm_children(entry))))
 
 
+def _pnpm13_snapshot(entry: dict | None) -> dict:
+    """A lockfileVersion 13 `packages` entry as a v9 snapshot. Dependencies sit inline; resolved
+    peers are listed per variant under `snapshots`."""
+    entry = entry or {}
+    out = {}
+    for section in ("dependencies", "optionalDependencies"):
+        out[section] = {
+            n: v["version"] if isinstance(v, dict) else v
+            for n, v in (entry.get(section) or {}).items()
+        }
+    for i, variant in enumerate(entry.get("snapshots") or []):
+        for name, peer in (variant.get("peerDependencies") or {}).items():
+            # one key per variant; the value carries the real name (read like an alias)
+            out["dependencies"][f"{name}#{i}"] = f"{name}@{peer['version']}"
+    return out
+
+
 def parse_pnpm_lock(content: str) -> list[ParsedPackage]:
     doc = _load_yaml(content)
-    if not str(doc.get("lockfileVersion", "")).startswith(("6", "9")):
-        raise ValueError("pnpm-lock.yaml needs lockfileVersion 6 or 9")
-    importers = doc.get("importers") or {".": doc}  # v6 without workspaces keeps them top-level
+    version = str(doc.get("lockfileVersion", "?"))
+    major = version.split(".")[0]
+    if major not in ("6", "9", "13"):
+        raise ValueError(f"unsupported pnpm lockfile version {version} (6, 9 and 13 are read)")
+    # v6 without workspaces keeps them top-level
+    importers = doc.get("projects" if major == "13" else "importers") or {".": doc}
     direct: set[str] = set()
     for imp in importers.values():
         for section in ("dependencies", "optionalDependencies"):  # not devDependencies
@@ -480,6 +506,8 @@ def parse_pnpm_lock(content: str) -> list[ParsedPackage]:
                 if _registry_version(_pnpm_split(key)[1]):
                     direct.add(key)
     snapshots = doc.get("snapshots")
+    if major == "13":
+        snapshots = {k: _pnpm13_snapshot(v) for k, v in (doc.get("packages") or {}).items()}
     if snapshots is None:  # v6: packages carry an explicit `dev` flag
         return [
             _pnpm_package(k, k.lstrip("/") in direct, v)
@@ -634,6 +662,22 @@ MANIFEST_ERRORS = (
 )
 
 
+def _readable(e: Exception, name: str) -> str:
+    """A parser exception as a sentence for the user."""
+    if isinstance(e, json.JSONDecodeError):
+        return f"{name} is not valid JSON (line {e.lineno}, column {e.colno})"
+    if isinstance(e, tomllib.TOMLDecodeError):
+        at = re.search(r"line (\d+), column (\d+)", str(e))
+        return f"{name} is not valid TOML" + (f" (line {at[1]}, column {at[2]})" if at else "")
+    if isinstance(e, yaml.YAMLError):
+        mark = getattr(e, "problem_mark", None)
+        where = f" (line {mark.line + 1}, column {mark.column + 1})" if mark else ""
+        return f"{name} is not valid YAML{where}"
+    if type(e) is ValueError:  # raised here, already written for the user
+        return str(e)
+    return f"{name} does not have the expected structure"
+
+
 def is_lockfile(ecosystem: str, filename: str) -> bool:
     lock = LOCKFILES.get(filename.rsplit("/", 1)[-1].lower())
     return bool(lock and lock[0] == ecosystem)
@@ -675,7 +719,7 @@ def parse_manifest(
     except UnreadIncludeError:
         raise  # already says what to do
     except MANIFEST_ERRORS as e:
-        raise ValueError(f"malformed {ecosystem} manifest: {e!r}") from e
+        raise ValueError(_readable(e, base or f"{ecosystem} manifest")) from e
     fits = [
         p
         for p in parsed
