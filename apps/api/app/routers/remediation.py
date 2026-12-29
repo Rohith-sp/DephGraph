@@ -18,7 +18,7 @@ from app.schemas.analysis import (
     PlanStep,
 )
 from app.schemas.common import BigId, Envelope, SmallId, ok
-from app.services import cache, fix_pr, github
+from app.services import cache, fix_pr, github, upgrade
 from app.services.cache import cached_json
 from app.services.queries import open_vuln_rows, rows, version_key
 from app.services.set_cover import greedy_set_cover
@@ -50,9 +50,19 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
         raise HTTPException(404, "Team not found")
     open_rows = await open_vuln_rows(session, team_id)
     by_pkg: dict[int, list[dict[str, Any]]] = {}
+    known: dict[upgrade.Package, set[str]] = {}
     for r in open_rows:
+        known.setdefault((r["ecosystem"], r["package_name"]), set()).add(r["osv_id"])
         if r["fixed_in"]:
             by_pkg.setdefault(r["package_id"], []).append(r)
+    await session.rollback()  # reading is done: hold no connection while OSV is asked
+    targets = await upgrade.safe_targets(
+        {
+            (rs[0]["ecosystem"], rs[0]["package_name"]): upgrade.first_fix(rs)
+            for rs in by_pkg.values()
+        },
+        known,
+    )
     # element = (service, package, vuln): upgrading P in one service must not mark Q's rows fixed
     findings = {(r["service_id"], r["package_id"], r["vuln_id"]) for r in open_rows}
     steps = greedy_set_cover(
@@ -76,7 +86,7 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "from_version": ", ".join(
                     sorted({r["version_string"] for r in rs}, key=version_key)
                 ),
-                "to_version": max((r["fixed_in"] for r in rs), key=version_key),
+                "to_version": targets[(rs[0]["ecosystem"], rs[0]["package_name"])].version,
                 "vulns_fixed": sorted({r["osv_id"] for r in rs}),
                 "vuln_ids": sorted({r["vuln_id"] for r in rs}),
                 "services_affected": sorted({r["service_name"] for r in rs}),
@@ -124,7 +134,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v3:")  # v2 lacks targets
+    return await cached_json(request, build, member, ver="v4:")  # v3 names versions that were not checked
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)

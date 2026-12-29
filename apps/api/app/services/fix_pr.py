@@ -18,7 +18,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import Member
-from app.services import github, github_import, http
+from app.config import settings
+from app.services import github, github_import, http, upgrade
 from app.services.manifest_parser import is_lockfile, normalize_pypi
 from app.services.queries import open_vuln_rows, require_service, rows, version_key
 from app.services.teams import require_admin, require_repo_write
@@ -102,7 +103,9 @@ def bump_package_json(content: str, name: str, version: str) -> str | None:
 BUMP = {"pypi": bump_requirements, "npm": bump_package_json}
 
 
-def _body(package: str, version: str, vulns: list[str], locks: list[str]) -> str:
+def _body(
+    package: str, version: str, vulns: list[str], locks: list[str], conflicts: list[str] | None
+) -> str:
     text = f"Raises `{package}` to `{version}`, the version that fixes:\n\n"
     text += "\n".join(f"- [{v}](https://osv.dev/vulnerability/{v})" for v in vulns)
     if locks:
@@ -111,6 +114,13 @@ def _body(package: str, version: str, vulns: list[str], locks: list[str]) -> str
             f"\n\n**Before merging:** {files} still has the old version. Check out this branch, run "
             "your package manager's install command and commit the updated lockfile."
         )
+    if conflicts:
+        text += (
+            "\n\n**This will not install yet.** Change these pins on this branch as well:\n\n"
+            + "\n".join(f"- {c}" for c in conflicts)
+        )
+    elif conflicts is None:
+        text += "\n\nWhether the other pinned packages accept this version was not checked."
     return text + "\n\nOpened from DephGraph. Run your tests: an upgrade can change behaviour."
 
 
@@ -126,19 +136,14 @@ async def open_pr(
             "SELECT repo_url, root_path, github_installation_id FROM service WHERE service_id = :s",
             s=service_id,
         )
-        hits = [
-            r
-            for r in await open_vuln_rows(session, team_id)
-            if (r["service_id"], r["package_id"]) == (service_id, package_id) and r["fixed_in"]
-        ]
+        found = [r for r in await open_vuln_rows(session, team_id) if r["package_id"] == package_id]
+    fixable = [r for r in found if r["fixed_in"]]
+    hits = [r for r in fixable if r["service_id"] == service_id]
     if not hits:
         raise HTTPException(404, "Nothing to fix: no open vulnerability of this package has a fix")
     package, ecosystem = hits[0]["package_name"], hits[0]["ecosystem"]
-    version = max((r["fixed_in"] for r in hits), key=version_key)
     vulns = sorted({r["osv_id"] for r in hits})
     repo = github.full_name(svc["repo_url"])
-    if not VERSION.fullmatch(version):
-        raise HTTPException(422, "The fixed version is not one that can be written to a manifest")
     if repo is None or ecosystem not in ECOSYSTEMS:
         raise HTTPException(422, "Fix pull requests need a GitHub repository and pip or npm")
     if not github.configured():
@@ -152,6 +157,28 @@ async def open_pr(
                 "contents and pull request access, then try again",
             )
         await require_repo_write(client, session, member, repo, token)
+        # From the findings of the whole team, like the plan: both must name the same version.
+        key = (ecosystem, package)
+        targets = await upgrade.safe_targets(
+            {key: upgrade.first_fix(fixable)}, {key: {r["osv_id"] for r in found}}
+        )
+        target = targets[key]
+        version = target.version
+        if not VERSION.fullmatch(version):
+            raise HTTPException(
+                422, "The fixed version is not one that can be written to a manifest"
+            )
+        if not target.checked and settings.gate_live_lookup:
+            raise HTTPException(
+                503, f"Could not check {package} {version} for vulnerabilities. Try again later."
+            )
+        if target.vulns:
+            more = f" and {len(target.vulns) - 3} more" if len(target.vulns) > 3 else ""
+            raise HTTPException(
+                422,
+                f"No safe version of {package} found: {version} still has "
+                f"{', '.join(target.vulns[:3])}{more}",
+            )
         return await _open(
             client, repo, token, svc["root_path"], service_id, package, ecosystem, version, vulns
         )
@@ -212,6 +239,18 @@ async def _open(
             422, f"No {kind} in {repo} pins {package} below {version}. Upgrade it by hand."
         )
 
+    conflicts: list[str] | None = []  # npm installs a second copy instead of refusing
+    if ecosystem == "pypi":
+        edited = {name: new for name, _, new in edits}
+        conflicts = await upgrade.pypi_conflicts(
+            (
+                edited.get(n, c)
+                for n, eco, c in files
+                if eco == ecosystem and n.lower().startswith(declares)
+            ),
+            package,
+        )
+
     title = f"Upgrade {package} to {version}"
     try:
         await call("POST", "/git/refs", json={"ref": f"refs/heads/{branch}", "sha": head})
@@ -246,7 +285,7 @@ async def _open(
                 "title": title,
                 "head": branch,
                 "base": default,
-                "body": _body(package, version, vulns, locks),
+                "body": _body(package, version, vulns, locks, conflicts),
             },
         )
     except (httpx.HTTPError, HTTPException):
