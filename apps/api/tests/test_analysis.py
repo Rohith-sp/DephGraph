@@ -251,7 +251,7 @@ async def test_plan_get(client, auth):
     assert set(steps[0]) == {
         "step", "package", "package_id", "ecosystem", "from_version", "to_version",
         "vulns_fixed", "services_affected", "new_coverage", "cumulative_coverage_pct",
-        "plan_id", "action_seq", "action_status", "total_findings",
+        "targets", "plan_id", "action_seq", "action_status", "total_findings",
     }  # fmt: skip
     share = steps[0]["new_coverage"] * 100 / steps[0]["total_findings"]
     assert round(share, 2) == pcts[0]

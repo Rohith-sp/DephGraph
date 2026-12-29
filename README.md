@@ -43,6 +43,8 @@ answers these questions with SQL and a few targeted algorithms.
 | **Licence and abandonment risk** | Copyleft licences from deps.dev; an abandonment score from maintainer activity (PyPI, npm, crates.io registries) with a publish-date fallback. |
 | **PR gate** | Three stages per added dependency: (1) fast exit for known-clean versions, (2) a SQL rule table over CVSS (`BLOCK` at 9.0 and above, `ADVISORY` for 7.0–8.9), copyleft, abandonment and semantic redundancy, (3) an LLM review (Groq, `openai/gpt-oss-120b`) of `ADVISORY` results that may only keep or escalate the verdict, never downgrade it to `PASS`; redundancy-only findings skip stage 3. Results are posted as GitHub Check Runs. |
 | **GitHub integration** | A GitHub App imports a service's manifests on push, posts PR Check Runs and opens issues for new vulnerability alerts. |
+| **Fix pull requests** | A team admin with write access to the repository can open a pull request that raises one package in `requirements.txt` or `package.json`. Lockfiles are left to the package manager. |
+| **History and exports** | Open findings per day on the overview; the filtered vulnerability list as CSV; a CycloneDX 1.6 SBOM per service. |
 
 ### Supported inputs
 
@@ -72,9 +74,9 @@ flowchart LR
     GA --> PG
 ```
 
-- **PostgreSQL** is the system of record: 31 tables (the 23 core tables from the ER design plus 8
+- **PostgreSQL** is the system of record: 32 tables (the 23 core tables from the ER design plus 9
   operational ones), views for derived values and row-level security. Schema changes are numbered
-  migrations `001`–`017` in [`apps/api/migrations/`](apps/api/migrations), applied by `scripts/migrate.py`.
+  migrations `001`–`018` in [`apps/api/migrations/`](apps/api/migrations), applied by `scripts/migrate.py`.
 - **MongoDB** holds the raw layer: `raw_manifests`, `osv_advisories`, `package_embeddings`,
   `runtime_samples` and `review_responses`. Data flows one way, from MongoDB into PostgreSQL, and a stored
   manifest can be re-projected with `POST /ingest/replay/{id}`.

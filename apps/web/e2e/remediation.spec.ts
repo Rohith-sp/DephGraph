@@ -39,6 +39,13 @@ test("save the plan, tick an upgrade off, and find it again after a reload", asy
   await expect(page.getByText(`0 of ${steps.length} upgrades done`)).toBeVisible();
 });
 
+// The e2e environment has no GitHub App on purpose.
+test("an admin asking for a fix PR is told the GitHub App is not configured", async ({ page }) => {
+  await page.goto("/remediation");
+  await (await hydrated(page.getByRole("button", { name: /^Open fix PR/ }).first())).click();
+  await expect(page.getByText("The GitHub App is not configured")).toBeVisible();
+});
+
 test("an invalid team id falls back to the first team", async ({ page }) => {
   await page.goto("/remediation?team_id=1.5");
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);

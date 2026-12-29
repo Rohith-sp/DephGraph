@@ -583,7 +583,7 @@ async def test_repo_must_have_the_app_installed(client, monkeypatch):
         assert down.status_code == 502
 
 
-async def test_private_repo_needs_the_callers_own_github_access(client, auth_users, monkeypatch):
+async def test_repo_needs_the_callers_own_write_access(client, auth_users, monkeypatch):
     monkeypatch.setattr(settings, "github_app_id", "1")
     monkeypatch.setattr(settings, "github_private_key_base64", "x")
     monkeypatch.setattr(github, "app_jwt", lambda: "app-jwt")
@@ -604,22 +604,27 @@ async def test_private_repo_needs_the_callers_own_github_access(client, auth_use
             assert unlinked.status_code == 403 and "Connect GitHub" in unlinked.json()["error"]
 
             await sql("INSERT INTO auth.identities VALUES (:u, 'github', '42')", u=user)
-            role.respond(200, json={"permission": "none"})
-            outsider = await client.post("/services", json=body, headers=h)
-            assert outsider.status_code == 403 and "no access" in outsider.json()["error"]
+            for permission in ("none", "read"):  # anyone can read a public repository
+                for private in (True, False):
+                    repo.respond(200, json={"id": 5, "private": private})
+                    role.respond(200, json={"permission": permission})
+                    outsider = await client.post("/services", json=body, headers=h)
+                    assert outsider.status_code == 403
+                    assert "no write access" in outsider.json()["error"]
             assert await sql("SELECT 1 FROM service WHERE repo_url LIKE '%secret'") == []
 
+            role.respond(200, json={"permission": "write"})
+            added = await client.post("/services", json=body, headers=h)
+            assert added.status_code == 201, added.text
+
             # moving an existing service onto it is checked the same way
-            repo.respond(200, json={"id": 5, "private": False})
-            public = await client.post("/services", json=body, headers=h)
-            assert public.status_code == 201, public.text
-            repo.respond(200, json={"id": 5, "private": True})
-            sid = public.json()["data"]["service_id"]
+            sid = added.json()["data"]["service_id"]
             patch = {"repo_url": body["repo_url"]}
+            role.respond(200, json={"permission": "read"})
             assert (
                 await client.patch(f"/services/{sid}", json=patch, headers=h)
             ).status_code == 403
-            role.respond(200, json={"permission": "read"})
+            role.respond(200, json={"permission": "admin"})
             assert (
                 await client.patch(f"/services/{sid}", json=patch, headers=h)
             ).status_code == 200

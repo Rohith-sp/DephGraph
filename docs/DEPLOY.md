@@ -225,10 +225,12 @@ workflow), or push any commit. A failed keep-alive step fails the run, and GitHu
 
 1. Create the GitHub App (the live one is `dephgraph-rohith`, made public so other people can sign in with it
    and install it; webhook URL `https://<web project>/api/webhooks/github`, secret = `GITHUB_WEBHOOK_SECRET`,
-   permissions: Actions read and write, Checks read and write, Contents read, Issues read and write, Metadata read,
-   Pull requests read, account Email addresses read; events: Pull request, Push, Installation,
+   permissions: Actions read and write, Checks read and write, Contents read and write, Issues read and write, Metadata read,
+   Pull requests read and write, account Email addresses read; events: Pull request, Push, Installation,
    Installation repositories) and install it on this repository. Push and the two installation events import
-   a service's manifests; Issues write opens vulnerability alerts; Actions write dispatches `cluster.yml`.
+   a service's manifests; Issues write opens vulnerability alerts; Actions write dispatches `cluster.yml`;
+   Contents and Pull requests write let "Open fix PR" push a branch and open the pull request. After you change the
+   permissions of an existing App, each installation must accept them before they apply.
    The live App currently subscribes to Push and Pull request only, so a new installation does not import
    manifests until the next push; add the two installation events if you want that.
 2. Register the repository as a service of a team:

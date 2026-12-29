@@ -3,8 +3,9 @@ from sqlalchemy import text
 
 from app.auth import CurrentMember, get_current_user
 from app.database import DbSession
-from app.schemas.analysis import StatsOut
+from app.schemas.analysis import RiskPoint, StatsOut
 from app.schemas.common import Envelope
+from app.services import risk_history
 from app.services.cache import cached_json
 from app.services.queries import LATEST, MY_SERVICES, PRUNABLE_SQL, team_params
 
@@ -48,3 +49,9 @@ async def overview(request: Request, session: DbSession, member: CurrentMember) 
         return str((await session.execute(text(OVERVIEW_SQL), params)).scalar_one())
 
     return await cached_json(request, build, member, ver="v2:")  # v1 lacks UNSCORED
+
+
+@router.get("/history", response_model=Envelope[list[RiskPoint]])
+async def history(request: Request, session: DbSession, member: CurrentMember) -> Response:
+    """Open findings per day over the last 90 days, ending with the live count."""
+    return await cached_json(request, lambda: risk_history.series(session, member), member)

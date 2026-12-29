@@ -70,7 +70,7 @@ async function pages<T>(token: string, path: string, key: string, maxPages: numb
   return { items, truncated: true };
 }
 
-/** Repositories the signed-in user has shared with DephGraph. */
+/** Repositories shared with DephGraph that the signed-in user can write to. */
 export async function listRepos(): Promise<RepoList> {
   const token = await gitHubToken();
   if (!token) return { status: "disconnected" };
@@ -81,7 +81,7 @@ export async function listRepos(): Promise<RepoList> {
       active
         .slice(0, MAX_INSTALLATIONS)
         .map((i) =>
-          pages<{ id: number; full_name: string; html_url: string; private: boolean }>(
+          pages<{ id: number; full_name: string; html_url: string; private: boolean; permissions?: { push?: boolean } }>(
             token,
             `/user/installations/${i.id}/repositories`,
             "repositories",
@@ -91,6 +91,7 @@ export async function listRepos(): Promise<RepoList> {
     );
     const repos = lists
       .flatMap((l) => l.items)
+      .filter((r) => r.permissions?.push !== false) // the API refuses repositories the user cannot write to
       .map((r) => ({ id: r.id, full_name: r.full_name, url: r.html_url, private: r.private }))
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
     return {

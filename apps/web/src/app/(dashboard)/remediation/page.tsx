@@ -18,6 +18,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
   ]);
   const teamId = teams.some((t) => t.team_id === asked) ? asked : teams[0]?.team_id;
   const steps = teamId === asked && askedSteps ? askedSteps : teamId ? await plan(teamId) : [];
+  const canFix = teams.find((t) => t.team_id === teamId)?.role === "admin";
   const total = planTotal(steps);
   const fixed = steps.reduce((n, s) => n + s.new_coverage, 0);
   return (
@@ -47,7 +48,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             A finding is one vulnerability in one service, so one vulnerability in three services counts three times. Each step picks the package that clears the most findings still open.
             {fixed < total && " The rest have no fixed version yet."}
           </p>
-          <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} />
+          <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} canFix={canFix} />
         </>
       )}
     </>

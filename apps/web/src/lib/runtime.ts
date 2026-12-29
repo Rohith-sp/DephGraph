@@ -1,4 +1,5 @@
 // Edge-safe (middleware imports it): no server-only modules here.
+
 const onVercel = () => Boolean(process.env.VERCEL || process.env.VERCEL_ENV);
 
 /** Local-only dev bypass (compose / e2e). Throws on Vercel: it must never be reachable in a deployment. */

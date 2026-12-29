@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { Bars } from "@/components/charts/Bars";
+import { RiskChart } from "@/components/charts/RiskChart";
 import { MetricCard } from "@/components/layout/MetricCard";
 import { Mascot } from "@/components/mascot/Mascot";
 import type { Mood } from "@/components/mascot/MascotArt";
@@ -9,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, getMe } from "@/lib/api";
 import { planTotal } from "@/lib/plan";
 import { SEVERITIES, sevColor, severityName } from "@/lib/severity";
-import type { RemediationStep, Service, StatsOverview } from "@/lib/types";
+import type { RemediationStep, RiskPoint, Service, StatsOverview } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** The single upgrade that fixes the most, across the caller's teams; `failed` when a plan did not load. */
@@ -143,7 +144,11 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
 }
 
 export default async function OverviewPage() {
-  const [stats, services] = await Promise.all([api<StatsOverview>("/stats/overview"), api<Service[]>("/services")]);
+  const [stats, services, history] = await Promise.all([
+    api<StatsOverview>("/stats/overview"),
+    api<Service[]>("/services"),
+    api<RiskPoint[]>("/stats/history").catch(() => null), // an extra: the page works without it
+  ]);
   const exposed = services
     .filter((v) => v.vuln_count > 0)
     .sort((a, b) => b.vuln_count - a.vuln_count || a.name.localeCompare(b.name))
@@ -165,6 +170,12 @@ export default async function OverviewPage() {
         <MetricCard title="Unique open vulnerabilities" value={stats.open_vulns} />
         <MetricCard title="Unique critical vulnerabilities" value={stats.critical_vulns} tone="crit" />
       </dl>
+      {services.length > 0 && history && (
+        <section aria-labelledby="history-h" className="mb-10">
+          <h2 id="history-h">Open findings over time</h2>
+          <RiskChart points={history} />
+        </section>
+      )}
       {services.length > 0 && (
         <div className="grid gap-x-12 gap-y-9 lg:grid-cols-2">
           <section aria-labelledby="exposed-h">

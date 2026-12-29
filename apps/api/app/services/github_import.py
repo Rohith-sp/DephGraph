@@ -95,7 +95,7 @@ def _touches(payload: dict[str, Any], root_path: str) -> bool:
     return False
 
 
-async def _files(
+async def read_files(
     client: httpx.AsyncClient, repo: str, token: str, root_path: str, sha: str
 ) -> list[tuple[str, str, str]]:
     """(filename, ecosystem, content) of the supported manifests directly under root_path."""
@@ -172,7 +172,7 @@ async def _import_at(
     ingested = 0
     try:
         bodies = []
-        files = await _files(client, repo, token, svc["root_path"], sha)
+        files = await read_files(client, repo, token, svc["root_path"], sha)
         for name, ecosystem, content in files:
             try:
                 parse_manifest(ecosystem, content, name)

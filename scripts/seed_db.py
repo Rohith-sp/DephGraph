@@ -115,7 +115,7 @@ def ts(days_ago: int) -> datetime:
     return NOW - timedelta(days=days_ago)
 
 
-async def main(dsn: str = DSN) -> None:
+async def main(dsn: str = DSN, history: bool = False) -> None:
     rng.seed(42)  # deterministic on every call, not just the first
     c = await asyncpg.connect(dsn)
     async with c.transaction():
@@ -339,6 +339,13 @@ async def main(dsn: str = DSN) -> None:
                 ("mysql-connector-python", "BLOCK", 2, 1200, ts(2)),
             ],
         )
+        # Past points for the risk chart (today is counted live), relative to today so they never age
+        # out. Command line only: the API tests call main() and write their own snapshots.
+        if history:
+            await c.executemany(
+                "INSERT INTO risk_snapshot VALUES ($1, CURRENT_DATE - $2::int, $3, $4)",
+                [(t, days, 30 + days + t, 5 + t) for t in (1, 2, 3) for days in (21, 14, 7)],
+            )
 
     n = {
         t: await c.fetchval(f"SELECT count(*) FROM {t}")
@@ -362,4 +369,4 @@ async def main(dsn: str = DSN) -> None:
 
 if __name__ == "__main__":
     refuse_non_local()
-    asyncio.run(main())
+    asyncio.run(main(history=True))

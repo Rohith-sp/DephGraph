@@ -1,32 +1,16 @@
 import { Mascot } from "@/components/mascot/Mascot";
 import { VulnExplorer } from "@/components/tables/VulnExplorer";
 import { api } from "@/lib/api";
-import { SEVERITIES } from "@/lib/severity";
 import type { Service, VulnerabilityPage } from "@/lib/types";
-import { ECOSYSTEMS, ORDERS, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
+import { parseVulnQuery, vulnHref } from "@/lib/vuln-query";
 
 type Params = Record<string, string | string[] | undefined>;
 const PAGE = 200; // the API's largest page: nearly every team's whole list, so filters need no request
 
-const id = (v: string | undefined) => {
-  const n = Number(v);
-  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
-};
-
 export default async function VulnerabilitiesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams;
   const one = (k: string) => (Array.isArray(sp[k]) ? sp[k][0] : sp[k]);
-  // Anything the API would refuse means "no filter".
-  const query: VulnQuery = {
-    severity: SEVERITIES.find((s) => s === one("severity")),
-    ecosystem: ECOSYSTEMS.find((e) => e === one("ecosystem")),
-    service: id(one("service")),
-    q: one("q")?.trim().slice(0, 200) || undefined,
-    order:
-      (Object.keys(ORDERS) as Order[]).find((o) => ORDERS[o].sort === one("sort") && ORDERS[o].order === (one("order") ?? "desc")) ??
-      "worst",
-    page: Math.min(id(one("page")) ?? 1, 1_000_000),
-  };
+  const query = parseVulnQuery(one);
   const [first, services] = await Promise.all([
     api<VulnerabilityPage>(`/vulnerabilities?page_size=${PAGE}`),
     api<Service[]>("/services"),
