@@ -38,14 +38,14 @@ export function ClusterMap({ clusters, redundancy }: { clusters: Cluster[]; redu
   const y = scale(points.map((p) => p.y), H);
   return (
     <>
-      <div role="group" aria-label="Groups" className="mt-[18px] flex flex-wrap gap-1.5">
+      <div role="group" aria-label="Groups" className="flex flex-wrap gap-1.5">
         {clusters.map((c) => (
           <button key={c.cluster_id} type="button" aria-pressed={c.cluster_id === active} title={c.keywords.join(", ")} className={tab(c.cluster_id === active)} onClick={() => setPicked(c.cluster_id)}>
             {c.label.split(" / ").slice(0, 2).map((w, i) => (i ? w : title(w))).join(" / ")} ({c.member_count})
           </button>
         ))}
       </div>
-      <div className={cn("mt-[18px] grid gap-x-12 gap-y-8", points.length > 0 && "lg:grid-cols-2")}>
+      <div className={cn("mt-6 grid gap-x-12 gap-y-8", points.length > 0 ? "lg:grid-cols-2" : "max-w-3xl")}>
         {points.length > 0 ? (
           <div className="self-start rounded-xl border border-[#d5deed] px-[22px] py-5">
               <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Map of packages grouped by what they do" className="w-full">

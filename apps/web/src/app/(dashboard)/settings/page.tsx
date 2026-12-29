@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { getAlerts } from "@/components/settings/alert-actions";
 import { AlertSettings } from "@/components/settings/AlertSettings";
 import { CreateTeam, InviteForm, MemberControls, RemoveInvite } from "@/components/settings/Forms";
@@ -7,8 +8,22 @@ import { api, authDisabled, getMe } from "@/lib/api";
 import type { TeamInvite, TeamMember } from "@/lib/types";
 
 const roleName = (r: string) => r[0].toUpperCase() + r.slice(1);
-const panel = "rounded-xl border border-[#d5deed] px-[22px] py-5";
-const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-line py-[11px]";
+const row = "flex items-center gap-3 border-b border-line py-3 last:border-0";
+const circle = "flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent/10 text-sm font-medium text-accent";
+
+function Section({ id, title, description, children }: { id: string; title: React.ReactNode; description: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="grid gap-4 border-t border-line py-8 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-10">
+      <div>
+        <h2 id={id} className="text-base font-semibold">
+          {title}
+        </h2>
+        <p className="mt-1 text-sm text-fg2">{description}</p>
+      </div>
+      <div className="min-w-0 max-w-2xl">{children}</div>
+    </section>
+  );
+}
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ team_id?: string }> }) {
   const [me, { team_id }, h] = await Promise.all([getMe(), searchParams, headers()]);
@@ -23,9 +38,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
     : [[], [], null];
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1>Settings</h1>
-        {me.teams.length > 1 && (
+      <PageHeader title="Settings" description="Team members, alerts and connection. Changes apply to the team picked below." />
+      {me.teams.length > 1 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <span className="text-sm text-fg2">Team</span>
           <nav aria-label="Team" className="flex flex-wrap gap-1.5">
             {/* Plain links: Next 15.5 sometimes fetches a same-page query change and never shows it. */}
             {me.teams.map((t) => (
@@ -34,85 +50,94 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               </a>
             ))}
           </nav>
-        )}
-      </div>
-      <div className="mt-[26px] grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
-        {team && (
-          <section aria-labelledby="team-h" className={panel}>
-            <h2 id="team-h" className="mb-2.5">
-              {team.name} team <span className="font-normal text-fg2">({team.role})</span>
-            </h2>
-            <ul aria-label={`Members of ${team.name}`}>
-              {members.map((m) => (
+        </div>
+      )}
+      {team && (
+        <Section
+          id="team-h"
+          title={
+            <>
+              {team.name} team{admin && <span className="font-normal text-fg2"> (admin)</span>}
+            </>
+          }
+          description="Who can see this team's services. Admins add services, change roles and invite people."
+        >
+          <ul aria-label={`Members of ${team.name}`}>
+            {members.map((m) => {
+              const self = m.user_id === me.user_id;
+              return (
                 <li key={m.user_id} className={row}>
-                  <span className="min-w-0 break-all">
-                    {m.email ?? <span className="font-mono text-sm">{m.user_id}</span>}
-                    {m.user_id === me.user_id && <span className="text-fg2"> (you)</span>}
+                  <span aria-hidden className={circle}>
+                    {m.email?.[0].toUpperCase() ?? (self ? "Y" : "U")}
                   </span>
+                  {/* Flat on purpose: e2e reaches the row from the "you" marker with ../.. */}
+                  <div className="min-w-0 flex-1 truncate" title={m.email ?? m.user_id}>
+                    {m.email ?? (self ? <span>You</span> : `User ${m.user_id.slice(0, 8)}`)}
+                    {m.email && self && <span className="text-fg2"> (you)</span>}
+                    <span className="block text-xs text-fg2">Joined {m.created_at.slice(0, 10)}</span>
+                  </div>
                   {admin ? (
-                    <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} self={m.user_id === me.user_id} />
+                    <MemberControls teamId={team.team_id} userId={m.user_id} label={m.email ?? m.user_id} role={m.role} self={self} />
                   ) : (
-                    <span className="text-fg2">{roleName(m.role)}</span>
+                    <span className="text-sm text-fg2">{roleName(m.role)}</span>
                   )}
                 </li>
-              ))}
-              {invites.map((i) => (
-                <li key={i.email} className={row}>
-                  <span className="min-w-0 break-all">
-                    {i.email}
-                    <span className="block text-xs text-fg2">
-                      Invited as {i.role}, until {i.expires_at.slice(0, 10)}
-                    </span>
+              );
+            })}
+            {invites.map((i) => (
+              <li key={i.email} className={row}>
+                <span aria-hidden className={circle}>
+                  {i.email[0].toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1 truncate" title={i.email}>
+                  {i.email}
+                  <span className="block whitespace-normal text-xs text-fg2">
+                    Invited as {i.role}, until {i.expires_at.slice(0, 10)}
                   </span>
-                  <RemoveInvite teamId={team.team_id} email={i.email} />
-                </li>
-              ))}
-            </ul>
-            {admin && (
-              <div className="mt-[18px] space-y-2.5">
-                <InviteForm teamId={team.team_id} />
-                <p className="text-xs text-fg2">
-                  No email is sent. Ask them to sign in at {h.get("host") ?? "this site"} with that address and they join
-                  automatically.
-                </p>
-              </div>
-            )}
-          </section>
-        )}
-        {me.org_admin && (
-          <section aria-labelledby="create-h" className={panel}>
-            <h2 id="create-h" className="mb-2.5">
-              Create a team
-            </h2>
-            <CreateTeam />
-          </section>
-        )}
-        <div className={`${panel} space-y-7`}>
-          {alerts && team && (
-            <section aria-labelledby="alerts-h">
-              <h2 id="alerts-h" className="mb-2.5">
-                GitHub issue alerts
-              </h2>
-              <AlertSettings key={team.team_id} teamId={team.team_id} initial={alerts} />
-            </section>
+                </div>
+                <RemoveInvite teamId={team.team_id} email={i.email} />
+              </li>
+            ))}
+          </ul>
+          {admin && (
+            <div className="mt-4 space-y-2">
+              <InviteForm teamId={team.team_id} />
+              <p className="text-xs text-fg2">
+                No email is sent. Ask them to sign in at {h.get("host") ?? "this site"} with that address and they join
+                automatically.
+              </p>
+            </div>
           )}
-          <section aria-labelledby="conn-h">
-            <h2 id="conn-h" className="mb-2.5">
-              Connection
-            </h2>
-            <p className={row}>
-              <span>API</span>
-              <span className="min-w-0 break-all text-fg2">
-                {me.org_admin ? (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured") : "Connected"}
-              </span>
-            </p>
-            <p className={row}>
-              <span>Sign-in</span>
-              <span className="text-fg2">{authDisabled() ? "Off (dev mode, shared token)" : "GitHub or email, through Supabase"}</span>
-            </p>
-          </section>
-        </div>
-      </div>
+        </Section>
+      )}
+      {alerts && team && (
+        <Section
+          id="alerts-h"
+          title="GitHub issue alerts"
+          description="Opens an issue in the service's repository when a vulnerability at or above the chosen severity reaches it, and closes it once fixed."
+        >
+          <AlertSettings key={team.team_id} teamId={team.team_id} initial={alerts} />
+        </Section>
+      )}
+      {me.org_admin && (
+        <Section id="create-h" title="Create a team" description="Only organisation admins can create teams. You become its admin.">
+          <CreateTeam />
+        </Section>
+      )}
+      <Section id="conn-h" title="Connection" description="Where this dashboard gets its data.">
+        <dl className="text-sm">
+          <div className="flex justify-between gap-4 py-2">
+            <dt>API</dt>
+            <dd className="min-w-0 break-all text-right text-fg2">
+              {me.org_admin ? (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? "Not configured") : "Connected"}
+            </dd>
+          </div>
+          <div className="flex justify-between gap-4 py-2">
+            <dt>Sign-in</dt>
+            <dd className="min-w-0 text-right text-fg2">{authDisabled() ? "Off (dev mode, shared token)" : "GitHub or email, through Supabase"}</dd>
+          </div>
+        </dl>
+      </Section>
     </>
   );
 }

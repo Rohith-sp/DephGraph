@@ -80,10 +80,10 @@ export default function LandingPage() {
             <h1 className="text-[44px] leading-none tracking-[-0.045em] text-balance sm:text-[64px] xl:text-[78px]">
               Find the risk you didn’t install
             </h1>
-            <p className="mb-8 mt-6 max-w-[23em] text-xl leading-normal text-fg2">
+            <p className="mb-6 mt-6 max-w-[23em] text-xl leading-normal text-fg2">
               One package brings in dozens more. DephGraph finds the vulnerable ones and shows you what to upgrade.
             </p>
-            <div className="flex items-end gap-7">
+            <div className="flex items-center gap-7">
               <div className="flex flex-wrap gap-3">
                 <Scan />
               </div>

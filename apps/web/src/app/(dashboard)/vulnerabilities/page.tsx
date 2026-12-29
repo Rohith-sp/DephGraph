@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Mascot } from "@/components/mascot/Mascot";
 import { VulnExplorer } from "@/components/tables/VulnExplorer";
 import { api } from "@/lib/api";
@@ -20,10 +21,9 @@ export default async function VulnerabilitiesPage({ searchParams }: { searchPara
   const data = complete || !filtered ? first : await api<VulnerabilityPage>(`/vulnerabilities?page_size=${PAGE}&${filtered}`);
   return (
     <>
-      <h1>Vulnerabilities</h1>
-      <p className="mt-2 text-fg2">Open vulnerabilities in the latest production deployment of your teams’ services. Waived ones are hidden. The number is the CVSS score, 0 to 10.</p>
+      <PageHeader title="Vulnerabilities" description="Open vulnerabilities in the latest production deployment of your teams’ services. Waived ones are hidden. The number is the CVSS score, 0 to 10." />
       {first.total === 0 ? (
-        <div className="mt-6 flex items-center gap-5">
+        <div className="flex items-center gap-5">
           <Mascot
             size={112}
             mood={services.some((s) => s.package_count > 0) ? "cheer" : "happy"}

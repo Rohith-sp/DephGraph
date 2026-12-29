@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { MascotFace } from "@/components/mascot/MascotFace";
 import { cn } from "@/lib/utils";
 
@@ -15,15 +14,9 @@ const LINKS = [
   { href: "/settings", label: "Settings" },
 ];
 
-// Stays at the top while the page scrolls. On narrow screens the links are a second, scrolling row.
+// Stays at the top while the page scrolls. On narrow screens the links wrap onto their own rows, all visible.
 export function Navbar({ account }: { account: React.ReactNode }) {
   const path = usePathname();
-  const nav = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const row = nav.current;
-    const link = row?.querySelector<HTMLElement>("[aria-current]");
-    if (row && link) row.scrollLeft = link.offsetLeft - row.offsetLeft - (row.clientWidth - link.offsetWidth) / 2;
-  }, [path]);
   return (
     <header className="sticky top-0 z-30 border-b border-[#c3d5fb] bg-gradient-to-r from-[#cfe0ff] to-side">
       <div className="mx-auto flex max-w-[1240px] flex-wrap items-center gap-x-6 px-[18px] pt-2 lg:h-[68px] lg:flex-nowrap lg:px-10 lg:pt-0">
@@ -31,7 +24,7 @@ export function Navbar({ account }: { account: React.ReactNode }) {
           <MascotFace size={36} />
           DephGraph
         </Link>
-        <nav ref={nav} aria-label="Main" className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 py-2 lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:overflow-visible">
+        <nav aria-label="Main" className="order-last -mx-1 flex w-full flex-wrap gap-1 px-1 py-2 lg:order-none lg:mx-0 lg:w-auto lg:flex-1 lg:flex-nowrap">
           {LINKS.map(({ href, label }) => {
             const active = path.startsWith(href);
             return (

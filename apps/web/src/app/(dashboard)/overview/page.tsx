@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Bars } from "@/components/charts/Bars";
 import { RiskChart } from "@/components/charts/RiskChart";
 import { MetricCard } from "@/components/layout/MetricCard";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Mascot } from "@/components/mascot/Mascot";
 import type { Mood } from "@/components/mascot/MascotArt";
 import { buttonVariants } from "@/components/ui/button";
@@ -60,7 +61,7 @@ function Banner({
       </div>
       <div className="flex flex-wrap items-end gap-7">
         {children}
-        <Mascot size={128} light mood={mood} finds={finds} lines={lines} />
+        <Mascot size={128} light className="hidden sm:block" mood={mood} finds={finds} lines={lines} />
       </div>
     </section>
   );
@@ -128,7 +129,7 @@ async function FirstUpgrade({ stats }: { stats: StatsOverview }) {
       action={{ href: `/remediation?team_id=${team.team_id}`, label: "Open the plan" }}
       lines={["Start with this one.", "Press the button to see the whole plan."]}
     >
-      <div className="w-[190px] text-[17px] sm:w-[220px]">
+      <div className="w-full text-[17px] sm:w-[300px]">
         <p>
           <span className="mr-2.5 text-[64px] font-semibold leading-none tracking-[-0.05em] tabular-nums sm:text-[76px]">
             {step.new_coverage}
@@ -155,54 +156,56 @@ export default async function OverviewPage() {
     .slice(0, 6);
   return (
     <>
-      <h1>Overview</h1>
-      <div className="mb-8 mt-[22px]">
-        <Suspense fallback={<Skeleton className="h-[182px] w-full animate-pulse rounded-[14px]" />}>
-          <FirstUpgrade stats={stats} />
-        </Suspense>
-      </div>
-      <p className="-mt-4 mb-4 text-sm text-fg2">
-        Your teams’ services, as of each one’s latest production deployment. Waived vulnerabilities are not counted.
-      </p>
-      <dl className="mb-10 grid grid-cols-2 gap-5 lg:grid-cols-4">
-        <MetricCard title="Services" value={stats.services} />
-        <MetricCard title="Packages in production" value={stats.packages} />
-        <MetricCard title="Unique open vulnerabilities" value={stats.open_vulns} />
-        <MetricCard title="Unique critical vulnerabilities" value={stats.critical_vulns} tone="crit" />
-      </dl>
-      {services.length > 0 && history && (
-        <section aria-labelledby="history-h" className="mb-10">
-          <h2 id="history-h">Open findings over time</h2>
-          <RiskChart points={history} />
-        </section>
-      )}
-      {services.length > 0 && (
-        <div className="grid gap-x-12 gap-y-9 lg:grid-cols-2">
-          <section aria-labelledby="exposed-h">
-            <h2 id="exposed-h" className="mb-2">
-              {exposed.length ? "Most exposed services (open vulnerabilities in each)" : "Services by package count"}
-            </h2>
-            <Bars
-              rows={
-                exposed.length
-                  ? exposed.map((s) => ({ label: s.name, value: s.vuln_count, href: `/services/${s.service_id}` }))
-                  : [...services]
-                      .sort((a, b) => b.package_count - a.package_count)
-                      .slice(0, 6)
-                      .map((s) => ({ label: s.name, value: s.package_count, href: `/services/${s.service_id}` }))
-              }
-            />
-          </section>
-          <section aria-labelledby="severity-h">
-            <h2 id="severity-h" className="mb-2">
-              Open vulnerabilities by severity
-            </h2>
-            <Bars
-              rows={SEVERITIES.filter((s) => s !== "UNSCORED" || stats.severity_counts[s]).map((s) => ({ label: severityName(s), value: stats.severity_counts[s] ?? 0, color: sevColor(s) }))}
-            />
-          </section>
+      <PageHeader title="Overview" />
+      <div className="space-y-10">
+          <Suspense fallback={<Skeleton className="h-[182px] w-full animate-pulse rounded-[14px]" />}>
+            <FirstUpgrade stats={stats} />
+          </Suspense>
+        <div>
+          <p className="mb-3 text-sm text-fg2">
+            Your teams’ services, as of each one’s latest production deployment. Waived vulnerabilities are not counted.
+          </p>
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-6 lg:grid-cols-4">
+            <MetricCard title="Services" value={stats.services} />
+            <MetricCard title="Packages in production" value={stats.packages} />
+            <MetricCard title="Unique open vulnerabilities" value={stats.open_vulns} />
+            <MetricCard title="Unique critical vulnerabilities" value={stats.critical_vulns} tone="crit" />
+          </dl>
         </div>
-      )}
+        {services.length > 0 && history && (
+          <section aria-labelledby="history-h">
+            <h2 id="history-h">Open findings over time</h2>
+            <RiskChart points={history} />
+          </section>
+        )}
+        {services.length > 0 && (
+          <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+            <section aria-labelledby="exposed-h">
+              <h2 id="exposed-h" className="mb-3">
+                {exposed.length ? "Most exposed services (open vulnerabilities in each)" : "Services by package count"}
+              </h2>
+              <Bars
+                rows={
+                  exposed.length
+                    ? exposed.map((s) => ({ label: s.name, value: s.vuln_count, href: `/services/${s.service_id}` }))
+                    : [...services]
+                        .sort((a, b) => b.package_count - a.package_count)
+                        .slice(0, 6)
+                        .map((s) => ({ label: s.name, value: s.package_count, href: `/services/${s.service_id}` }))
+                }
+              />
+            </section>
+            <section aria-labelledby="severity-h">
+              <h2 id="severity-h" className="mb-3">
+                Open vulnerabilities by severity
+              </h2>
+              <Bars
+                rows={SEVERITIES.filter((s) => s !== "UNSCORED" || stats.severity_counts[s]).map((s) => ({ label: severityName(s), value: stats.severity_counts[s] ?? 0, color: sevColor(s) }))}
+              />
+            </section>
+          </div>
+        )}
+      </div>
     </>
   );
 }

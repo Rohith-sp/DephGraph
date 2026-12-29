@@ -53,9 +53,9 @@ export function CreateTeam() {
         act(() => createTeam(name, slugify(name)), "Team created", () => form.reset());
       }}
     >
-      <label className="flex flex-col gap-1.5 text-sm text-fg2">
+      <label className="flex max-w-sm min-w-[14rem] flex-1 flex-col gap-1.5 text-sm text-fg2">
         Team name
-        <Input name="name" required maxLength={120} className="w-64 max-w-full" />
+        <Input name="name" required maxLength={120} className="w-full" />
       </label>
       <Button type="submit" variant="outline" disabled={pending}>
         Create team
@@ -68,7 +68,7 @@ export function InviteForm({ teamId }: { teamId: number }) {
   const { pending, act } = useAction();
   return (
     <form
-      className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_8em_auto]"
+      className="flex flex-col items-start gap-3 md:flex-row md:items-end"
       onSubmit={(e) => {
         e.preventDefault();
         const form = e.currentTarget;
@@ -78,13 +78,13 @@ export function InviteForm({ teamId }: { teamId: number }) {
         );
       }}
     >
-      <label className="flex flex-col gap-1.5 text-sm text-fg2">
+      <label className="flex w-full min-w-0 flex-col gap-1.5 text-sm text-fg2 md:flex-1">
         Invite by email
         <Input name="email" type="email" required placeholder="name@example.com" />
       </label>
       <label className="flex flex-col gap-1.5 text-sm text-fg2">
         Role
-        <Select name="role" defaultValue="member">
+        <Select name="role" defaultValue="member" className="w-32">
           <option value="member">Member</option>
           <option value="admin">Admin</option>
         </Select>
@@ -129,6 +129,7 @@ export function MemberControls({
     <div className="flex gap-2">
       <Select
         aria-label={`Role of ${label}`}
+        className="w-32"
         value={role}
         disabled={pending}
         onChange={(e) => act(() => setMemberRole(teamId, userId, e.target.value), "Role updated")}
@@ -248,9 +249,9 @@ export function TokenForm({ serviceId }: { serviceId: number }) {
           );
         }}
       >
-        <label className="flex flex-col gap-1.5 text-sm text-fg2">
+        <label className="flex min-w-[14rem] flex-1 flex-col gap-1.5 text-sm text-fg2">
           Token name
-          <Input name="name" required maxLength={80} placeholder="e.g. production collector" className="w-64" />
+          <Input name="name" required maxLength={80} placeholder="e.g. production collector" className="w-full" />
         </label>
         <Button type="submit" variant="outline" disabled={pending}>
           Create token

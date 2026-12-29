@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { Mascot } from "@/components/mascot/Mascot";
 import { AddService } from "@/components/settings/AddService";
 import { AddServiceToggle } from "@/components/settings/AddServiceToggle";
@@ -25,7 +26,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
           </Suspense>
         </AddServiceToggle>
       ) : (
-        <h1 className="mb-5">Services</h1>
+        <PageHeader title="Services" />
       )}
       {services.length === 0 ? (
         <div className="flex items-center gap-5 py-4">
@@ -53,7 +54,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
           <TBody>
             {services.map((s) => (
               <TR key={s.service_id}>
-                <TD>
+                <TD className="max-sm:whitespace-normal">
                   <Link href={`/services/${s.service_id}`} className="font-medium underline-offset-4 hover:text-accent hover:underline">
                     {s.name}
                   </Link>

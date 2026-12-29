@@ -35,7 +35,7 @@ test.describe("single-team user", () => {
   test("settings lists the user's teams and roles", async ({ page }) => {
     await page.goto(`${TEAM2}/settings`);
     await expect(page.getByRole("heading", { name: "Payments team" })).toBeVisible();
-    await expect(page.getByRole("list", { name: "Members of Payments" }).getByText("(you)").locator("xpath=../..")).toContainText("Member");
+    await expect(page.getByRole("list", { name: "Members of Payments" }).getByText(/^\s*(You|\(you\))$/).locator("xpath=../..")).toContainText("Member");
     await expect(page.getByRole("button", { name: "Invite" })).toHaveCount(0); // members cannot manage the team
     await expect(page.getByText("Platform")).toHaveCount(0);
   });

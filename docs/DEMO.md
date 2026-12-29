@@ -1,5 +1,36 @@
 # DephGraph — demo runbook (about 15 minutes)
 
+## Live demo on production (no scripts)
+
+Demo repo: <https://github.com/PRATHVI9607/dephgraph-demo-shop> (old, vulnerable pins; never deploy it).
+
+**Prep, the day before**
+
+- Install the DephGraph GitHub App on the demo repo: <https://github.com/apps/dephgraph-rohith/installations/new>.
+  Fix PRs need **Contents** and **Pull requests** write. Alerts need **Issues** write.
+- Your GitHub email must be in `ORG_ADMIN_EMAILS`, or you cannot create a team.
+- Warm-up: run steps 1 to 6 once, so packages and advisories are already cached. Then remove the two services,
+  and close any test PR, fix PR and alert issue. Delete the fix PR's branch too.
+
+**In the browser**
+
+1. Sign in with **Continue with GitHub**.
+2. **Settings**: **Create team**. Turn on **GitHub issue alerts** for it (lowest severity: High).
+3. **Services**: **Add service** twice with the demo repo URL, directory `api`, then directory `web`.
+4. **Overview**: show the counts for both services.
+5. **Vulnerabilities**: open one advisory, then **Download CSV**. Open the `api` service page: show the
+   dependency tree, then **Download SBOM**.
+6. **Remediation**: **Open fix PR** for an `api` package. Use `api`, not `web`: a fix PR does not rewrite
+   `package-lock.json`, so `web` numbers would not drop.
+7. PR gate: on GitHub, open a PR from `add-xml-import` into `main`. Show the **DephGraph PR Gate** check
+   failing with BLOCK (`pillow 8.1.0` has a CVSS 9.8 advisory). Do not merge it.
+   Then merge the fix PR from step 6. DephGraph re-imports `api` by itself: refresh, the numbers drop and
+   the alert issues for the fixed advisories close.
+
+Backup: keep a screen recording of one full warm-up run, in case the network or GitHub is slow.
+
+## Local demo: course database and Docker stack
+
 Two parts: **A. the database course work on MySQL** (what is graded), then **B. the running
 application on PostgreSQL + MongoDB + Redis**, ending with one live pipeline run. Part B uses the local
 Docker stack (it has seed data and a dev token); **C** shows that the same code is also deployed. Every command is run

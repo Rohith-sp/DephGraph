@@ -15,8 +15,8 @@ export const TR = ({ className, ...p }: React.HTMLAttributes<HTMLTableRowElement
   <tr className={cn("border-b border-line", className)} {...p} />
 );
 export const TH = ({ className, ...p }: React.ThHTMLAttributes<HTMLTableCellElement>) => (
-  <th scope="col" className={cn("h-11 whitespace-nowrap pr-6 font-medium last:pr-0", className)} {...p} />
+  <th scope="col" className={cn("h-11 whitespace-nowrap pr-4 sm:pr-6 font-medium last:pr-0 sm:last:pr-0", className)} {...p} />
 );
 export const TD = ({ className, ...p }: React.TdHTMLAttributes<HTMLTableCellElement>) => (
-  <td className={cn("whitespace-nowrap py-3.5 pr-6 last:pr-0", className)} {...p} />
+  <td className={cn("whitespace-nowrap py-3.5 pr-4 sm:pr-6 last:pr-0 sm:last:pr-0", className)} {...p} />
 );

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { Fragment, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { openFixPr, savePlan, setActionStatus } from "@/app/actions";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ function FixPrs({ step }: { step: RemediationStep }) {
     else toast.success("Pull request opened");
   };
   return (
-    <div className="mt-2 flex flex-wrap gap-2">
+    <div className="order-last col-span-full flex flex-wrap gap-2">
       {targets.map((t) =>
         urls[t.service_id] ? (
           <a key={t.service_id} href={urls[t.service_id]} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
@@ -86,7 +86,7 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
   const share = (n: number) => `${(n / total) * 100}%`;
   return (
     <>
-      <ol aria-label="Upgrades" className="mb-6 mt-[26px]">
+      <ol aria-label="Upgrades" className="mb-6 mt-6">
         {rows.map(({ step, saved }, i) => {
           const before = rows.slice(0, i).reduce((n, r) => n + r.step.new_coverage, 0);
           const fixed = before + step.new_coverage;
@@ -95,15 +95,21 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
             <li
               key={step.step}
               className={cn(
-                "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-2 border-t border-line py-[15px] md:grid-cols-[minmax(0,17em)_1fr_7.5em]",
-                tracked.length > 0 && "md:grid-cols-[minmax(0,17em)_1fr_7.5em_7em]",
+                "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-t border-line py-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)_11rem]",
+                tracked.length > 0 && "md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)_11rem_7rem]",
               )}
             >
               <div className="min-w-0">
                 <p className={cn("break-words font-semibold", isDone && "text-fg2 line-through")}>Upgrade {step.package}</p>
                 <p className="break-words text-xs text-fg2">
                   {step.from_version} to {step.to_version}, clears {step.new_coverage} {step.new_coverage === 1 ? "finding" : "findings"} in{" "}
-                  {step.services_affected.join(", ")}
+                  {step.services_affected.map((s, j) => (
+                    // The separator stays outside the span so the line can still break between names.
+                    <Fragment key={s}>
+                      {j > 0 && ", "}
+                      <span className="whitespace-nowrap">{s}</span>
+                    </Fragment>
+                  ))}
                 </p>
                 <details className="text-xs text-fg2">
                   <summary className="w-fit cursor-pointer underline-offset-[3px] hover:underline">
@@ -111,13 +117,12 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
                   </summary>
                   <span className="break-words">{step.vulns_fixed.join(", ")}</span>
                 </details>
-                {canFix && <FixPrs step={step} />}
               </div>
               <div aria-hidden className="order-last col-span-2 flex h-[18px] overflow-hidden rounded bg-raised md:order-none md:col-span-1">
                 <div className="bg-[#b8caf6]" style={{ width: share(before) }} />
                 <div className="bg-accent" style={{ width: share(step.new_coverage) }} />
               </div>
-              <span className="whitespace-nowrap tabular-nums">
+              <span className="whitespace-nowrap text-right tabular-nums">
                 {isDone ? `${fixed} of ${total} fixed` : `${fixed} of ${total} after this step`}
                 <span className="block text-xs text-fg2">{Math.round(step.cumulative_coverage_pct)}%</span>
               </span>
@@ -133,6 +138,7 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
                   {isDone ? "Undo" : "Mark done"}
                 </Button>
               )}
+              {canFix && <FixPrs step={step} />}
             </li>
           );
         })}

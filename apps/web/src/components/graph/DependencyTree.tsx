@@ -231,8 +231,8 @@ export function DependencyTree({ graph }: { graph: ServiceGraph }) {
           ))}
         </div>
       </div>
-      <div className="mt-4 flex items-center gap-4">
-        <MascotArt size={84} mood={alarming ? "worried" : vulnerable.length ? "happy" : "cheer"} finds={alarming} lifted={alarming && !!picked} />
+      <div className="mt-3 flex items-center gap-3">
+        <MascotArt size={56} className="hidden sm:block" mood={alarming ? "worried" : vulnerable.length ? "happy" : "cheer"} finds={alarming} lifted={alarming && !!picked} />
         <p aria-live="polite" className="min-h-[3em] max-w-[60em]">
           {sentence()}
         </p>

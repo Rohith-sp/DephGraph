@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DependencyTree } from "@/components/graph/DependencyTree";
+import { PageHeader } from "@/components/layout/PageHeader";
 import { RevokeToken, TokenForm } from "@/components/settings/Forms";
 import { ServiceActions } from "@/components/settings/ServiceActions";
 import { Badge } from "@/components/ui/badge";
@@ -19,7 +20,7 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
     .sort((a, b) => (b.node?.max_cvss ?? 0) - (a.node?.max_cvss ?? 0) || a.name.localeCompare(b.name));
   if (rows.length === 0)
     return (
-      <p className="mt-1.5 text-fg2">
+      <p className="mt-1 text-fg2">
         {graph.nodes.some((n) => n.running != null)
           ? "Every package the collector reported on was seen running."
           : "No runtime data yet. A Python or Node collector reports which packages your service really loads."}
@@ -27,7 +28,7 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
     );
   return (
     <>
-      <p className="mb-2.5 mt-1.5 text-fg2">
+      <p className="mb-3 mt-1 text-fg2 lg:min-h-12">
         {rows.length} {rows.length === 1 ? "package" : "packages"}. Check imports before you remove any of these.
       </p>
       <ul className="max-h-[430px] overflow-y-auto pb-8 pr-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
@@ -50,11 +51,11 @@ function NotRunning({ prunable, graph }: { prunable: PrunablePackage[]; graph: S
 function Upkeep({ risks }: { risks: ServiceRisks }) {
   return (
     <>
-      <p className="mb-2.5 mt-1.5 text-fg2">Copyleft licences, and packages whose maintainers have gone quiet (higher risk = quieter for longer).</p>
+      <p className="mb-3 mt-1 text-fg2 lg:min-h-12">Copyleft licences, and packages whose maintainers have gone quiet (higher risk = quieter for longer).</p>
       {risks.licences.length + risks.abandoned.length === 0 ? (
         <p className={row}>Nothing to watch here.</p>
       ) : (
-        <ul className="max-h-[430px] overflow-y-auto pb-8 pr-3 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
+        <ul className="max-h-[430px] overflow-y-auto pb-8 pr-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)]">
           {risks.licences.map((l) => (
             <li key={`l ${l.name}@${l.version}`} className={row}>
               <span className="break-all">
@@ -83,7 +84,7 @@ const VERDICT = { BLOCK: ["critical", "Block"], ADVISORY: ["medium", "Warning"],
 function PullRequests({ verdicts }: { verdicts: Verdict[] }) {
   return (
     <>
-      <p className="mb-2.5 mt-1.5 text-fg2">New packages are checked when a pull request adds them.</p>
+      <p className="mb-3 mt-1 text-fg2 lg:min-h-12">New packages are checked when a pull request adds them.</p>
       {verdicts.length === 0 ? (
         <p className={row}>No pull request has added a package yet.</p>
       ) : (
@@ -128,32 +129,36 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
   const { service } = graph;
   return (
     <>
-      <p className="mb-2">
-        <Link href="/services" className="underline underline-offset-[3px]">
-          Services
-        </Link>{" "}
-        / {service.name}
-      </p>
-      <div className="mb-[22px] flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="break-all">{service.name}</h1>
-          <p className="mt-1.5 text-fg2">
+      <PageHeader
+        crumb={
+          <>
+            <Link href="/services" className="underline underline-offset-[3px]">
+              Services
+            </Link>{" "}
+            / {service.name}
+          </>
+        }
+        title={service.name}
+        description={
+          <>
             {[service.team_name, languageName(service.language)].filter(Boolean).join(", ")}. Packages in its latest production
             deployment.{" "}
             <Link href={`/vulnerabilities?service=${service.service_id}`} className="underline underline-offset-[3px]">
               See its open vulnerabilities
             </Link>
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-        {graph.nodes.length > 0 && (
-          <a href={`/services/${service.service_id}/sbom`} download className={buttonVariants({ size: "sm", variant: "outline" })}>
-            Download SBOM
-          </a>
-        )}
-        <ServiceActions serviceId={service.service_id} name={service.name} admin={tokens !== null} />
-        </div>
-      </div>
+          </>
+        }
+        actions={
+          <>
+            {graph.nodes.length > 0 && (
+              <a href={`/services/${service.service_id}/sbom`} download className={buttonVariants({ size: "sm", variant: "outline" })}>
+                Download SBOM
+              </a>
+            )}
+            <ServiceActions serviceId={service.service_id} name={service.name} admin={tokens !== null} />
+          </>
+        }
+      />
       {graph.truncated && (
         <p role="status" className="mb-4 rounded-xl bg-med/20 p-3">
           Partial graph: the dependency tree was cut at the depth limit, so deeper packages and their vulnerabilities are
@@ -161,7 +166,7 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         </p>
       )}
       <DependencyTree key={service.service_id} graph={graph} />
-      <div className="mt-8 grid gap-x-12 gap-y-9 lg:grid-cols-2">
+      <div className="mt-10 grid gap-x-12 gap-y-10 lg:grid-cols-2">
         <section aria-labelledby="idle-h">
           <h2 id="idle-h">Not seen running</h2>
           <NotRunning prunable={prunable} graph={graph} />
@@ -177,8 +182,8 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
         {tokens && (
           <section aria-labelledby="tokens-h">
             <h2 id="tokens-h">Ingest tokens</h2>
-            <p className="mb-2.5 mt-1.5 text-fg2">
-              Collectors and CI send data for {service.name} with <code className="text-sm">Authorization: Bearer &lt;token&gt;</code>.
+            <p className="mb-3 mt-1 text-fg2 lg:min-h-12">
+              Collectors and CI send data for {service.name} with <code className="whitespace-nowrap text-sm">Authorization: Bearer &lt;token&gt;</code>.
             </p>
             {tokens.length > 0 && (
               <ul aria-label="Ingest tokens" className="mb-4">

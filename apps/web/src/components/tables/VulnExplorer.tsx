@@ -146,7 +146,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
     <>
       <form
         role="search"
-        className="my-5 grid gap-2.5 grid-cols-2 sm:grid-cols-[minmax(0,1fr)_12em_10em_11em]"
+        className="mb-5 grid gap-2.5 grid-cols-2 sm:grid-cols-[minmax(0,1fr)_12em_10em_11em]"
         onSubmit={(e) => {
           e.preventDefault();
           apply({ q: text.trim() || undefined });
@@ -221,7 +221,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
       ) : (
         <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div>
-            <ul aria-label="Vulnerabilities">
+            <ul aria-label="Vulnerabilities" className="-mx-2">
               {shown.map((v) => {
                 const on = v === selected;
                 return (
@@ -238,7 +238,7 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
                       <span>
                         <SeverityBadge severity={bandOf(v.severity)} />
                       </span>
-                      <span className="font-semibold tabular-nums" title="CVSS score">
+                      <span className="text-right font-semibold tabular-nums" title="CVSS score">
                         <span className="sr-only">CVSS </span>
                         {v.cvss_score?.toFixed(1) ?? "–"}
                       </span>

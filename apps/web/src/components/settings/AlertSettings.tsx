@@ -24,30 +24,33 @@ export function AlertSettings({ teamId, initial }: { teamId: number; initial: Se
   const locked = pending || !settings.can_edit;
   return (
     <div className="space-y-3">
-      <label className="flex items-start gap-2.5">
-        <input
-          type="checkbox"
-          className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
-          checked={settings.enabled}
-          disabled={locked}
-          onChange={(e) => save({ enabled: e.target.checked })}
-        />
-        Open an issue when a new vulnerability reaches a service
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm text-fg2">
-        Lowest severity
-        <Select
-          value={settings.min_severity}
-          disabled={locked || !settings.enabled}
-          onChange={(e) => save({ min_severity: e.target.value as AlertSeverity })}
-        >
-          {LEVELS.map((s) => (
-            <option key={s} value={s}>
-              {s[0] + s.slice(1).toLowerCase()}
-            </option>
-          ))}
-        </Select>
-      </label>
+      <div className="flex flex-wrap items-center gap-4">
+        <label className="flex items-start gap-2.5">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-accent"
+            checked={settings.enabled}
+            disabled={locked}
+            onChange={(e) => save({ enabled: e.target.checked })}
+          />
+          Open an issue when a new vulnerability reaches a service
+        </label>
+        <label className="flex items-center gap-2 text-sm text-fg2">
+          Lowest severity
+          <Select
+            className="w-40"
+            value={settings.min_severity}
+            disabled={locked || !settings.enabled}
+            onChange={(e) => save({ min_severity: e.target.value as AlertSeverity })}
+          >
+            {LEVELS.map((s) => (
+              <option key={s} value={s}>
+                {s[0] + s.slice(1).toLowerCase()}
+              </option>
+            ))}
+          </Select>
+        </label>
+      </div>
       {!settings.can_edit && <p className="text-fg2">Only team admins can change alerts.</p>}
     </div>
   );

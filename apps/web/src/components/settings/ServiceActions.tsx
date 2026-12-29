@@ -46,7 +46,7 @@ export function ServiceActions({ serviceId, name, admin }: { serviceId: number; 
         {pending ? "Checking…" : "Check again now"}
       </Button>
       {admin && (
-        <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(true)}>
+        <Button size="sm" variant="outline" className="text-crit hover:text-crit" disabled={pending} onClick={() => setAsking(true)}>
           Remove service
         </Button>
       )}
