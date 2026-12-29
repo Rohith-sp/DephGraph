@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from fastapi import HTTPException
+from packaging.version import InvalidVersion, Version
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +33,14 @@ REPO_URL_SQL = (
 def normalize_repo_url(url: str) -> str:
     """Lowercase, https, no trailing '/' or '.git': https://GitHub.com/Acme/X.git/ -> .../acme/x"""
     return re.sub(_REPO_URL_TAIL, "", re.sub(r"^http://", "https://", url.strip().lower()))
+
+
+def version_key(v: str) -> tuple[int, Version | str]:
+    """Sort key: real versions in order, after anything that does not parse as one."""
+    try:
+        return (1, Version(v))
+    except InvalidVersion:
+        return (0, v)
 
 
 def chunks(items: list[Any]) -> Iterator[list[Any]]:
@@ -100,7 +109,7 @@ async def open_vuln_rows(session: AsyncSession, team_id: int) -> Rows:
         WITH {LATEST}
         SELECT s.service_id, s.name AS service_name, p.package_id, p.name AS package_name,
                p.ecosystem, a.version_string, v.vuln_id, v.osv_id, v.severity,
-               v.cvss_score, a.fixed_in
+               v.cvss_score, a.fixed_in, r.is_direct, s.repo_url
         FROM latest l
         JOIN service s ON s.service_id = l.service_id
         JOIN resolves_to r ON (r.service_id, r.deploy_seq) = (l.service_id, l.deploy_seq)

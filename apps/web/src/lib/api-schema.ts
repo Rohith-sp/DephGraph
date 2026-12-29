@@ -344,6 +344,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/remediation/fix-pr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Fix Pr
+         * @description Open a pull request that raises one package in one service; team admins only.
+         */
+        post: operations["open_fix_pr_remediation_fix_pr_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/remediation/plan": {
         parameters: {
             query?: never;
@@ -505,6 +525,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/services/{service_id}/sbom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Service Sbom
+         * @description CycloneDX bill of materials of the latest production deployment.
+         */
+        get: operations["service_sbom_services__service_id__sbom_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/services/{service_id}/tokens": {
         parameters: {
             query?: never;
@@ -538,6 +578,26 @@ export interface paths {
         post?: never;
         /** Revoke Token */
         delete: operations["revoke_token_services__service_id__tokens__token_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * History
+         * @description Open findings per day over the last 90 days, ending with the live count.
+         */
+        get: operations["history_stats_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -869,6 +929,12 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** Envelope[FixPrOut] */
+        Envelope_FixPrOut_: {
+            data?: components["schemas"]["FixPrOut"] | null;
+            /** Error */
+            error?: string | null;
+        };
         /** Envelope[GraphOut] */
         Envelope_GraphOut_: {
             data?: components["schemas"]["GraphOut"] | null;
@@ -983,6 +1049,13 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** Envelope[dict[str, Any]] */
+        Envelope_dict_str__Any__: {
+            /** Data */
+            data?: Record<string, never> | null;
+            /** Error */
+            error?: string | null;
+        };
         /** Envelope[list[BatchItem]] */
         Envelope_list_BatchItem__: {
             /** Data */
@@ -1032,6 +1105,13 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** Envelope[list[RiskPoint]] */
+        Envelope_list_RiskPoint__: {
+            /** Data */
+            data?: components["schemas"]["RiskPoint"][] | null;
+            /** Error */
+            error?: string | null;
+        };
         /** Envelope[list[ServiceOut]] */
         Envelope_list_ServiceOut__: {
             /** Data */
@@ -1052,6 +1132,22 @@ export interface components {
             data?: components["schemas"]["VerdictOut"][] | null;
             /** Error */
             error?: string | null;
+        };
+        /** FixPrCreate */
+        FixPrCreate: {
+            /** Package Id */
+            package_id: number;
+            /** Service Id */
+            service_id: number;
+        };
+        /** FixPrOut */
+        FixPrOut: {
+            /** Created */
+            created: boolean;
+            /** Needs Lockfile */
+            needs_lockfile: boolean;
+            /** Url */
+            url: string;
         };
         /** GraphEdge */
         GraphEdge: {
@@ -1312,12 +1408,23 @@ export interface components {
             services_affected: string[];
             /** Step */
             step: number;
+            /** Targets */
+            targets: components["schemas"]["PlanTarget"][];
             /** To Version */
             to_version: string;
             /** Total Findings */
             total_findings: number;
             /** Vulns Fixed */
             vulns_fixed: string[];
+        };
+        /** PlanTarget */
+        PlanTarget: {
+            /** Can Open Pr */
+            can_open_pr: boolean;
+            /** Name */
+            name: string;
+            /** Service Id */
+            service_id: number;
         };
         /** PrGateRetryOut */
         PrGateRetryOut: {
@@ -1357,6 +1464,18 @@ export interface components {
             service_id: number;
             /** Service Name */
             service_name: string;
+        };
+        /** RiskPoint */
+        RiskPoint: {
+            /** Critical Findings */
+            critical_findings: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Open Findings */
+            open_findings: number;
         };
         /** RisksOut */
         RisksOut: {
@@ -2229,6 +2348,39 @@ export interface operations {
             };
         };
     };
+    open_fix_pr_remediation_fix_pr_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixPrCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_FixPrOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_plan_remediation_plan_post: {
         parameters: {
             query?: never;
@@ -2574,6 +2726,37 @@ export interface operations {
             };
         };
     };
+    service_sbom_services__service_id__sbom_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                service_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_dict_str__Any__"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_tokens_services__service_id__tokens_get: {
         parameters: {
             query?: never;
@@ -2668,6 +2851,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    history_stats_history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_RiskPoint__"];
                 };
             };
         };

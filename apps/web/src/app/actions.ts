@@ -1,17 +1,24 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { api } from "@/lib/api";
 import { clearGitHubToken } from "@/lib/github-user";
+import { DEMO_COOKIE } from "@/lib/runtime";
 import { bad, run, type Result } from "@/lib/run";
 import { createClient } from "@/lib/supabase/server";
-import type { ActionStatus, Advisory, CreatedToken, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
+import type { ActionStatus, Advisory, CreatedToken, FixPr, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
 
 export async function signOut() {
   await (await createClient()).auth.signOut();
   await clearGitHubToken();
   redirect("/login");
+}
+
+export async function leaveDemo() {
+  (await cookies()).delete(DEMO_COOKIE);
+  redirect("/");
 }
 
 const STATUSES: ActionStatus[] = ["DONE", "SKIPPED", "PENDING"];
@@ -95,4 +102,14 @@ export async function rescan(serviceId: number): Promise<Result<ScanResult>> {
 export async function readAdvisory(vulnId: number): Promise<Result<Advisory>> {
   if (!Number.isInteger(vulnId)) return bad;
   return run(() => api<Advisory>(`/vulnerabilities/${vulnId}`));
+}
+
+/** Opens a GitHub pull request that raises one package in one service. */
+export async function openFixPr(serviceId: number, packageId: number): Promise<Result<FixPr>> {
+  if (!Number.isInteger(serviceId) || !Number.isInteger(packageId)) return bad;
+  return run(() => api<FixPr>("/remediation/fix-pr", { method: "POST", body: { service_id: serviceId, package_id: packageId } }));
+}
+
+export async function recomputeClusters(): Promise<Result<{ status: string }>> {
+  return run(() => api<{ status: string }>("/clusters/recompute", { method: "POST" }));
 }

@@ -88,7 +88,7 @@ product-only attributes such as `team.slug`, `package.description`, `package_ver
 | PRD phase | Result |
 |---|---|
 | 0. Setup | Turborepo monorepo, API `/health`, frontend type-check and production build |
-| 1. Schema + seed | PostgreSQL migrations `001`–`017` (31 tables), checked by `scripts/verify_schema.py`; local seed data for development only |
+| 1. Schema + seed | PostgreSQL migrations `001`–`018` (32 tables), checked by `scripts/verify_schema.py`; local seed data for development only |
 | 2. Ingestion | Manifest and lockfile parsing; OSV.dev and deps.dev sync; raw documents in MongoDB first, then one PostgreSQL transaction |
 | 3. Analysis | Blast radius, greedy set-cover remediation, prune via runtime evidence |
 | 4. Dashboard | Overview, service dependency tree, vulnerabilities, remediation plan, clusters, settings |

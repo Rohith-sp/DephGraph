@@ -70,10 +70,10 @@ async def repo_access(
     return installation, repo.json(), token
 
 
-async def user_can_read(
+async def user_can_write(
     client: httpx.AsyncClient, full_name: str, token: str, github_user_id: int
 ) -> bool:
-    """Whether GitHub gives that user any role on the repository (`token`: metadata read)."""
+    """Whether GitHub lets that user push to the repository (`token`: metadata read)."""
     headers = {**HEADERS, "Authorization": f"Bearer {token}"}
     # Looked up by id: a login can be renamed and then taken by someone else.
     user = await http.request(client, "GET", f"{API}/user/{github_user_id}", headers=headers)
@@ -89,7 +89,7 @@ async def user_can_read(
     if role.status_code == 404:
         return False
     role.raise_for_status()
-    return role.json().get("permission") in ("read", "write", "admin")
+    return role.json().get("permission") in ("write", "admin")  # "maintain" is reported as write
 
 
 def ecosystem_of(filename: str) -> str | None:

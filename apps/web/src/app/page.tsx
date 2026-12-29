@@ -84,7 +84,13 @@ export default function LandingPage() {
               One package brings in dozens more. DephGraph finds the vulnerable ones and shows you what to upgrade.
             </p>
             <div className="flex items-end gap-7">
-              <Scan />
+              <div className="flex flex-wrap gap-3">
+                <Scan />
+                {/* A plain link: the router would prefetch it, and so start the demo unasked. */}
+                <a href="/demo" className={cn(buttonVariants({ size: "lg", variant: "outline" }))}>
+                  Try the demo
+                </a>
+              </div>
               <Mascot
                 size={148}
                 finds

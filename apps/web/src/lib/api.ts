@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import { demoReply, demoRequested } from "@/lib/demo";
 import type { Me } from "@/lib/types";
 import { apiBaseUrl, authDisabled } from "@/lib/runtime";
 
@@ -26,6 +27,9 @@ async function token(): Promise<string | undefined> {
   const { data } = await (await createClient()).auth.getSession();
   return data.session?.access_token;
 }
+
+/** A visitor trying the public demo. A signed-in user never is, whatever cookie they still have. */
+export const inDemo = async () => (await demoRequested()) && (authDisabled() || !(await token()));
 
 interface Envelope<T> {
   data: T | null;
@@ -102,6 +106,7 @@ function read(jwt: string | undefined, path: string): Promise<Reply> {
 }
 
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
+  if (await inDemo()) return unwrap<T>(demoReply(path, init.method ?? "GET"));
   const jwt = await token();
   // Writes may import a whole repository, so only reads have a time limit.
   return unwrap<T>(await ((init.method ?? "GET") === "GET" ? read(jwt, path) : send(jwt, path, init)));

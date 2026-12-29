@@ -1,5 +1,6 @@
 import { ClusterMap } from "@/components/charts/ClusterMap";
 import { Mascot } from "@/components/mascot/Mascot";
+import { Recompute } from "@/components/settings/Recompute";
 import { api } from "@/lib/api";
 import type { Cluster, ClusterRedundancy } from "@/lib/types";
 
@@ -10,7 +11,10 @@ export default async function ClustersPage() {
   ]);
   return (
     <>
-      <h1>Clusters</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1>Clusters</h1>
+        <Recompute />
+      </div>
       <p className="mt-2 text-fg2">
         Packages that do similar jobs sit close together. Pick a group to see where a service carries more than one.
       </p>

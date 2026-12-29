@@ -1,10 +1,11 @@
 import { Suspense } from "react";
+import { leaveDemo } from "@/app/actions";
 import { Account } from "@/components/layout/Account";
 import { Navbar } from "@/components/layout/Navbar";
 import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { Mascot } from "@/components/mascot/Mascot";
 import { CreateTeam } from "@/components/settings/Forms";
-import { getMe } from "@/lib/api";
+import { getMe, inDemo } from "@/lib/api";
 
 // Data comes from the live API per request; never prerender at build time.
 export const dynamic = "force-dynamic";
@@ -34,6 +35,18 @@ async function Gate({ children }: { children: React.ReactNode }) {
   return children;
 }
 
+async function DemoNote() {
+  if (!(await inDemo())) return null;
+  return (
+    <form action={leaveDemo} className="border-b border-line bg-med/20 px-[18px] py-2 text-center text-sm">
+      You are looking at read-only sample data.{" "}
+      <button type="submit" className="font-medium underline underline-offset-[3px]">
+        Leave demo
+      </button>
+    </form>
+  );
+}
+
 // The navbar goes out at once; only the page area waits for the API.
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -45,6 +58,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </Suspense>
         }
       />
+      <Suspense>
+        <DemoNote />
+      </Suspense>
       <main className="mx-auto w-full max-w-[1240px] flex-1 px-[18px] pb-14 pt-7 lg:px-10 lg:pt-9">
         <Suspense fallback={<PageSkeleton />}>
           <Gate>{children}</Gate>

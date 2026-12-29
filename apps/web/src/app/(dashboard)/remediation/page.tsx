@@ -1,7 +1,7 @@
 import { Mascot } from "@/components/mascot/Mascot";
 import { Plan } from "@/components/tables/Plan";
 import { tab } from "@/components/ui/tabs";
-import { api, getMe } from "@/lib/api";
+import { api, getMe, inDemo } from "@/lib/api";
 import { planKey, planTotal } from "@/lib/plan";
 import type { RemediationStep, StatsOverview } from "@/lib/types";
 
@@ -17,6 +17,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
   ]);
   const teamId = teams.some((t) => t.team_id === asked) ? asked : teams[0]?.team_id;
   const steps = teamId === asked && askedSteps ? askedSteps : teamId ? await plan(teamId) : [];
+  const canFix = teams.find((t) => t.team_id === teamId)?.role === "admin" || (await inDemo());
   const total = planTotal(steps);
   const fixed = steps.reduce((n, s) => n + s.new_coverage, 0);
   return (
@@ -46,7 +47,7 @@ export default async function RemediationPage({ searchParams }: { searchParams: 
             Each step picks the package that clears the most findings still open.
             {fixed < total && " The rest have no fixed version yet."}
           </p>
-          <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} />
+          <Plan key={`${teamId} ${planKey(steps)}`} teamId={teamId} steps={steps} total={total} canFix={canFix} />
         </>
       )}
     </>

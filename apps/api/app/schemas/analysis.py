@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -152,6 +152,12 @@ class VulnDetail(VulnOut):
     affected: list[AffectedOut]
 
 
+class PlanTarget(BaseModel):
+    service_id: int
+    name: str
+    can_open_pr: bool  # the service's own manifest may declare it: direct, pip or npm, on GitHub
+
+
 class PlanStep(BaseModel):
     step: int
     package: str
@@ -161,12 +167,24 @@ class PlanStep(BaseModel):
     to_version: str
     vulns_fixed: list[str]
     services_affected: list[str]
+    targets: list[PlanTarget]
     new_coverage: int
     cumulative_coverage_pct: float
     total_findings: int  # everything open in the team, fixable or not; the same on every step
     plan_id: int | None  # most recent saved plan of the team that holds this upgrade
     action_seq: int | None
     action_status: ActionStatus | None
+
+
+class FixPrCreate(BaseModel):
+    service_id: BigBodyId
+    package_id: BigBodyId
+
+
+class FixPrOut(BaseModel):
+    url: str
+    created: bool  # False: the pull request was already open
+    needs_lockfile: bool  # a lockfile next to the manifest still has the old version
 
 
 class PlanCreate(BaseModel):
@@ -203,6 +221,12 @@ class SeverityCounts(BaseModel):
 
 class VulnPage(Page[VulnRow]):
     severity_counts: SeverityCounts  # of the same search with any severity
+
+
+class RiskPoint(BaseModel):
+    day: date
+    open_findings: int  # (service, package, vulnerability), as the remediation plan counts them
+    critical_findings: int
 
 
 class StatsOut(BaseModel):

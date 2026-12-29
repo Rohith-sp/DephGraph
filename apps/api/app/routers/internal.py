@@ -23,6 +23,7 @@ from app.services import (
     maintainers,
     osv_fetcher,
     pr_gate_queue,
+    risk_history,
 )
 from app.services.manifest_parser import PkgRef
 from app.services.queries import LATEST, rows
@@ -60,6 +61,7 @@ async def osv_sync(session: DbSession) -> dict[str, object]:
     await osv_fetcher.store_raw(advisories)  # raw layer first (best-effort on the cron path)
     async with session.begin():
         vulns = await osv_fetcher.upsert_advisories(session, refs, hits, advisories)
+        await risk_history.record(session)
     await cache.bump(catalog=True)
     await alerts.run()
     return ok({"packages_scanned": len(refs), "vulns_fetched": vulns})

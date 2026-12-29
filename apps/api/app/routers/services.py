@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from app.auth import CurrentMember, Member, get_current_user, github_user_id, on_supabase
+from app.auth import CurrentMember, Member, get_current_user
 from app.config import settings
 from app.database import DbSession
 from app.schemas.analysis import GraphOut, PrunableOut, RisksOut, ServiceOut
@@ -21,7 +21,7 @@ from app.schemas.teams import (
     TokenCreated,
     TokenOut,
 )
-from app.services import cache, github, github_import, tokens
+from app.services import cache, github, github_import, sbom, tokens
 from app.services.blast_radius import EDGES_SQL, NODES_SQL
 from app.services.cache import cached_json
 from app.services.queries import (
@@ -32,7 +32,7 @@ from app.services.queries import (
     rows,
     team_params,
 )
-from app.services.teams import require_admin
+from app.services.teams import require_admin, require_repo_write
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/services", dependencies=[Depends(get_current_user)], tags=["services"])
@@ -188,6 +188,15 @@ async def service_risks(
     return await cached_json(request, build, member)
 
 
+@router.get("/{service_id}/sbom", response_model=Envelope[dict[str, Any]])
+async def service_sbom(
+    service_id: BigId, session: DbSession, member: CurrentMember
+) -> dict[str, Any]:
+    """CycloneDX bill of materials of the latest production deployment."""
+    service = await require_service(session, service_id, member)
+    return ok(await sbom.build(session, service))
+
+
 SERVICE_COLUMNS = "service_id, team_id, name, repo_url, root_path"
 DUPLICATE = "This repository and directory is already registered, or the name is taken"
 
@@ -197,9 +206,8 @@ async def _verify_repo(
 ) -> tuple[int | None, int | None]:
     """(installation id, repository id) of the GitHub App's access to the repository.
 
-    Registering a repository means receiving its PR data, so only repositories the App is installed
-    on (i.e. ones an owner granted access to) may be registered. The App being there says the owner uses DephGraph, not that this caller may see
-    the code, so a private repository also needs the caller's own GitHub account to have access.
+    Registering a repository means receiving its PR data, so the App must be installed on it (an
+    owner granted access) and the caller's own GitHub account must be able to push to it.
     Without a configured App (dev, CI) there is nothing to check and both ids stay NULL.
     """
     if not github.configured():
@@ -210,15 +218,7 @@ async def _verify_repo(
         if access is None:
             raise HTTPException(422, f"Install the DephGraph GitHub App on {full_name} first")
         installation, repo, token = access
-        # Anything not explicitly public is private. No Supabase (compose, CI) = no GitHub accounts.
-        if repo.get("private") is not False and await on_supabase(session):
-            account = await github_user_id(member.user_id, session)
-            if account is None:
-                raise HTTPException(
-                    403, f"Connect GitHub first: {full_name} is private and we must check your access"
-                )
-            if not await github.user_can_read(client, full_name, token, account):
-                raise HTTPException(403, f"Your GitHub account has no access to {full_name}")
+        await require_repo_write(client, session, member, full_name, token)
     return installation, int(repo["id"])
 
 

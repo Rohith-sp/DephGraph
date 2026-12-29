@@ -46,5 +46,12 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       env: { ...env, DEV_API_TOKEN: team2Token },
     },
+    // Same build with sign-in required and no API: how a visitor without an account meets the demo.
+    {
+      command: "npx next start -p 3300",
+      port: 3300,
+      reuseExistingServer: !process.env.CI,
+      env: { AUTH_DISABLED: "", DEV_API_TOKEN: "", API_URL: "http://127.0.0.1:9" },
+    },
   ],
 });

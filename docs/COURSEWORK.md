@@ -199,7 +199,7 @@ when the transactions finish.
 Legend: **[implemented]** = in the code and checked on the running stack on 22 Nov 2026.
 **[design]** = a Unit V concept explained for DephGraph; not built or deployed here.
 
-DephGraph is polyglot. PostgreSQL is the system of record (31 tables: the 23 core tables of the course design plus 8
+DephGraph is polyglot. PostgreSQL is the system of record (32 tables: the 23 core tables of the course design plus 9
 operational ones; constraints, joins). MongoDB
 is the raw layer (documents as received, plus derived vectors). Redis is cache and lock. The
 database name is `dephgraph` (`mongo_db_name` in `apps/api/app/config.py`).

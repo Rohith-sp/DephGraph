@@ -4,6 +4,7 @@ import { DependencyTree } from "@/components/graph/DependencyTree";
 import { RevokeToken, TokenForm } from "@/components/settings/Forms";
 import { ServiceActions } from "@/components/settings/ServiceActions";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { languageName } from "@/lib/language";
 import type { PrunablePackage, ServiceGraph, ServiceRisks, ServiceToken, Verdict } from "@/lib/types";
@@ -140,7 +141,14 @@ export default async function ServiceDetailPage({ params }: { params: Promise<{ 
           <h1 className="break-all">{service.name}</h1>
           <p className="mt-1.5 text-fg2">{[service.team_name, languageName(service.language)].filter(Boolean).join(", ")}</p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        {graph.nodes.length > 0 && (
+          <a href={`/services/${service.service_id}/sbom`} download className={buttonVariants({ size: "sm", variant: "outline" })}>
+            Download SBOM
+          </a>
+        )}
         <ServiceActions serviceId={service.service_id} name={service.name} admin={tokens !== null} />
+        </div>
       </div>
       {graph.truncated && (
         <p role="status" className="mb-4 rounded-xl bg-med/20 p-3">

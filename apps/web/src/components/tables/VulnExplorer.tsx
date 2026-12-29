@@ -12,7 +12,7 @@ import { tab } from "@/components/ui/tabs";
 import { bandOf, SEVERITIES, severityName } from "@/lib/severity";
 import type { Advisory, Vulnerability, VulnerabilityPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { ECOSYSTEMS, ORDERS, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
+import { ECOSYSTEMS, ORDERS, selectVulns, vulnHref, type Order, type VulnQuery } from "@/lib/vuln-query";
 
 const FIRST = 10; // rows before "Show all"
 
@@ -127,31 +127,11 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
     window.history.replaceState(null, "", vulnHref(next));
   };
 
-  // The same rules as GET /vulnerabilities, which filters when there are too many to send at once.
-  const q = query.q?.toLowerCase();
-  const matching = complete
-    ? data.items.filter(
-        (v) =>
-          (!query.service || v.services.some((s) => s.service_id === query.service)) &&
-          (!query.ecosystem || v.hits.some((h) => h.ecosystem === query.ecosystem)) &&
-          (!q || [v.osv_id, v.title ?? "", ...v.hits.map((h) => h.name)].some((t) => t.toLowerCase().includes(q))),
-      )
-    : data.items;
+  const { matching, rows } = complete ? selectVulns(data.items, query) : { matching: data.items, rows: data.items };
   const counts = complete
     ? Object.fromEntries(SEVERITIES.map((s) => [s, matching.filter((v) => bandOf(v.severity) === s).length]))
     : data.severity_counts;
   const everything = SEVERITIES.reduce((n, s) => n + (counts[s] ?? 0), 0);
-  const { sort, order } = ORDERS[query.order];
-  const rank = (v: Vulnerability) => (sort === "cvss_score" ? v.cvss_score : v.published_at ? Date.parse(v.published_at) : null);
-  const rows = !complete
-    ? matching
-    : matching
-        .filter((v) => !query.severity || bandOf(v.severity) === query.severity)
-        .sort((a, b) => {
-          const [x, y] = [rank(a), rank(b)];
-          if (x == null || y == null) return Number(x == null) - Number(y == null) || a.vuln_id - b.vuln_id; // unknown last
-          return (order === "asc" ? x - y : y - x) || a.vuln_id - b.vuln_id;
-        });
   const shown = all ? rows : rows.slice(0, FIRST);
   const selected = shown.find((v) => v.vuln_id === picked) ?? shown[0];
   const pages = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -206,7 +186,8 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
             </option>
           ))}
         </Select>
-        <div role="group" aria-label="Severity" className="col-span-full flex flex-wrap gap-1.5">
+        <div className="col-span-full flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Severity" className="flex flex-wrap gap-1.5">
           {[undefined, ...SEVERITIES].map((s) => (
             <button
               key={s ?? "all"}
@@ -218,6 +199,12 @@ export function VulnExplorer({ data, initial, complete, services }: Props) {
               {s ? severityName(s) : "All"} {s ? (counts[s] ?? 0) : everything}
             </button>
           ))}
+        </div>
+        {rows.length > 0 && (
+          <a href={vulnHref({ ...query, page: 1 }).replace("/vulnerabilities", "/vulnerabilities/export")} download className="underline underline-offset-[3px] hover:text-accent">
+            Download CSV
+          </a>
+        )}
         </div>
       </form>
       {!selected ? (

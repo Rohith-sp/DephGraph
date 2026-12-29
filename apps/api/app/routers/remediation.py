@@ -2,18 +2,25 @@ import json
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from packaging.version import InvalidVersion, Version
 from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth import CurrentMember, Member, get_current_user
 from app.database import DbSession
 from app.models.sql import RemediationAction, RemediationPlan
-from app.schemas.analysis import ActionOut, ActionPatch, PlanCreate, PlanOut, PlanStep
+from app.schemas.analysis import (
+    ActionOut,
+    ActionPatch,
+    FixPrCreate,
+    FixPrOut,
+    PlanCreate,
+    PlanOut,
+    PlanStep,
+)
 from app.schemas.common import BigId, Envelope, SmallId, ok
-from app.services import cache
+from app.services import cache, fix_pr, github
 from app.services.cache import cached_json
-from app.services.queries import open_vuln_rows, rows
+from app.services.queries import open_vuln_rows, rows, version_key
 from app.services.set_cover import greedy_set_cover
 
 router = APIRouter(
@@ -21,11 +28,20 @@ router = APIRouter(
 )
 
 
-def _vkey(v: str) -> tuple[int, Version | str]:
-    try:
-        return (1, Version(v))
-    except InvalidVersion:
-        return (0, v)
+def _targets(rs: list[dict[str, Any]]) -> dict[int, tuple[str, bool]]:
+    """Service id -> (name, whether a fix PR can be opened there) for one upgrade."""
+    found: dict[int, tuple[str, bool]] = {}
+    for r in rs:
+        can = (
+            r["is_direct"]
+            and r["ecosystem"] in fix_pr.ECOSYSTEMS
+            and github.full_name(r["repo_url"]) is not None
+        )
+        found[r["service_id"]] = (
+            r["service_name"],
+            can or found.get(r["service_id"], ("", False))[1],
+        )
+    return found
 
 
 async def build_plan(session: AsyncSession, team_id: int, member: Member) -> list[dict[str, Any]]:
@@ -57,11 +73,15 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "package": rs[0]["package_name"],
                 "package_id": s["package"],
                 "ecosystem": rs[0]["ecosystem"],
-                "from_version": ", ".join(sorted({r["version_string"] for r in rs}, key=_vkey)),
-                "to_version": max((r["fixed_in"] for r in rs), key=_vkey),
+                "from_version": ", ".join(sorted({r["version_string"] for r in rs}, key=version_key)),
+                "to_version": max((r["fixed_in"] for r in rs), key=version_key),
                 "vulns_fixed": sorted({r["osv_id"] for r in rs}),
                 "vuln_ids": sorted({r["vuln_id"] for r in rs}),
                 "services_affected": sorted({r["service_name"] for r in rs}),
+                "targets": [
+                    {"service_id": sid, "name": name, "can_open_pr": can}
+                    for sid, (name, can) in sorted(_targets(rs).items())
+                ],
                 "new_coverage": s["new_coverage"],
                 "cumulative_coverage_pct": s["cumulative_coverage_pct"],
                 "total_findings": len(findings),
@@ -102,7 +122,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v2:")  # v1 lacks total_findings
+    return await cached_json(request, build, member, ver="v3:")  # v2 lacks targets
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)
@@ -148,6 +168,14 @@ async def create_plan(
             ],
         }
     )
+
+
+@router.post("/fix-pr", response_model=Envelope[FixPrOut], status_code=201)
+async def open_fix_pr(
+    body: FixPrCreate, session: DbSession, member: CurrentMember
+) -> dict[str, Any]:
+    """Open a pull request that raises one package in one service; team admins only."""
+    return ok(await fix_pr.open_pr(session, member, body.service_id, body.package_id))
 
 
 @router.patch("/plan/{plan_id}/actions/{seq}", response_model=Envelope[ActionOut])

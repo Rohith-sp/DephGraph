@@ -1,6 +1,7 @@
+import Link from "next/link";
 import { signOut } from "@/app/actions";
-import { Button } from "@/components/ui/button";
-import { authDisabled } from "@/lib/api";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { authDisabled, inDemo } from "@/lib/api";
 import { createClient } from "@/lib/supabase/server";
 
 async function userLabel(): Promise<string> {
@@ -10,6 +11,12 @@ async function userLabel(): Promise<string> {
 }
 
 export async function Account() {
+  if (await inDemo())
+    return (
+      <Link href="/login" className={buttonVariants({ size: "sm" })}>
+        Sign in
+      </Link>
+    );
   const label = await userLabel();
   return (
     <div className="flex items-center gap-1">

@@ -2,10 +2,12 @@
 
 import uuid
 
+import httpx
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import Member
+from app.auth import Member, github_user_id, on_supabase
+from app.services import github
 from app.services.queries import rows
 
 
@@ -27,6 +29,24 @@ async def require_admin(session: AsyncSession, member: Member, team_id: int) -> 
     )
     if not found or found[0]["role"] != "admin":
         raise HTTPException(403, "Team admin only")
+
+
+async def require_repo_write(
+    client: httpx.AsyncClient, session: AsyncSession, member: Member, repo: str, token: str
+) -> None:
+    """403 unless the caller's own linked GitHub account can push to `repo`.
+
+    The App being installed says the owner uses DephGraph, not that this caller speaks for them.
+    Opens its own short transactions. Without Supabase (compose, CI) there are no linked accounts,
+    so there is nothing to check.
+    """
+    if not await on_supabase(session):
+        return
+    account = await github_user_id(member.user_id, session)
+    if account is None:
+        raise HTTPException(403, f"Connect GitHub first: we must check your access to {repo}")
+    if not await github.user_can_write(client, repo, token, account):
+        raise HTTPException(403, f"Your GitHub account has no write access to {repo}")
 
 
 async def lock_admins(session: AsyncSession, member: Member, team_id: int) -> set[uuid.UUID]:

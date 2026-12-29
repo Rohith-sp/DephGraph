@@ -1,9 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { afterAuth } from "@/lib/after-auth";
-import { authDisabled } from "@/lib/runtime";
+import { authDisabled, DEMO_COOKIE } from "@/lib/runtime";
 
-const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/auth/callback"];
+const PUBLIC = ["/", "/login", "/register", "/forgot-password", "/auth/callback", "/demo"];
+// What the public demo shows: recorded answers, no API (lib/demo.ts).
+const DEMO = /^\/(overview|services|vulnerabilities|remediation|clusters|settings)(\/|$)/;
 
 export async function middleware(req: NextRequest) {
   // Opt-in, local only (throws on Vercel).
@@ -39,7 +41,8 @@ export async function middleware(req: NextRequest) {
   });
   // Verifies the JWT locally against the project's cached JWKS; no round trip to Supabase per request.
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && !isPublic) return toLogin();
+  if (!data?.claims && !isPublic) return req.cookies.has(DEMO_COOKIE) && DEMO.test(pathname) ? res : toLogin();
+  if (data?.claims && req.cookies.has(DEMO_COOKIE)) res.cookies.delete(DEMO_COOKIE);
   // These pages are for visitors; keep any session cookie refreshed above. A failed attempt to connect GitHub
   // returns to /login with an error, which must stay readable.
   const visitorPage = pathname === "/" || ((pathname === "/login" || pathname === "/register") && !req.nextUrl.searchParams.has("error"));
