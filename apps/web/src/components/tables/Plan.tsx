@@ -2,7 +2,7 @@
 
 import { Fragment, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { openFixPr, savePlan, setActionStatus } from "@/app/actions";
+import { openFixPr, openServiceFixPr, savePlan, setActionStatus } from "@/app/actions";
 import { Button } from "@/components/ui/button";
 import type { ActionStatus, RemediationStep } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -12,40 +12,105 @@ interface Row {
   saved: { plan: number; seq: number; status: ActionStatus } | null; // its place in the team's saved plan
 }
 
-// The plan does not say which pull requests exist, so those opened in this tab are remembered here
-// (written only in the browser). A full reload forgets them; opening again returns the same PR.
-const opened = new Map<string, string>();
+const FIRST = 10; // steps before "Show all"
 
-/** One button per service whose own manifest can be edited; it turns into a link to the pull request. */
+const focus = (el: HTMLElement | null) => el?.focus(); // stable, so it runs once per mount
+
+function opened(r: { created: boolean; needs_lockfile: boolean }, extra = "") {
+  if (!r.created) return void toast.success("This pull request was already open");
+  const note = r.needs_lockfile && "Update the lockfile on its branch before you merge.";
+  const message = ["Pull request opened.", note, extra].filter(Boolean).join(" ");
+  if (note || extra) toast.warning(message);
+  else toast.success("Pull request opened");
+}
+
+/** One button per service whose own manifest can be edited; a link once there is a pull request. */
 function FixPrs({ step }: { step: RemediationStep }) {
-  const [, setOpened] = useState(0);
   const [busy, setBusy] = useState<number | null>(null);
   const targets = step.targets.filter((t) => t.can_open_pr);
-  const key = (id: number) => `${id} ${step.package_id} ${step.to_version}`;
   if (targets.length === 0) return null;
   const open = async (id: number) => {
     setBusy(id);
     const r = await openFixPr(id, step.package_id);
     setBusy(null);
     if (!r.ok) return void toast.error(r.error);
-    opened.set(key(id), r.value.url);
-    setOpened((n) => n + 1);
-    if (!r.value.created) toast.success("This pull request was already open");
-    else if (r.value.needs_lockfile) toast.warning("Pull request opened. Update the lockfile on its branch before you merge.");
-    else toast.success("Pull request opened");
+    opened(r.value);
   };
   return (
     <div className="order-last col-span-full flex flex-wrap gap-2">
       {targets.map((t) =>
-        opened.has(key(t.service_id)) ? (
-          <a key={t.service_id} href={opened.get(key(t.service_id))} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
-            View pull request for {t.name}
+        t.pr_url && t.pr_state !== "CLOSED" ? (
+          <a key={t.service_id} href={t.pr_url} target="_blank" rel="noreferrer" className="inline-flex h-10 items-center text-sm font-medium text-accent underline underline-offset-[3px]">
+            {t.pr_state === "MERGED" ? "Merged" : "View pull request"} for {t.name}
           </a>
         ) : (
           <Button key={t.service_id} size="sm" variant="outline" disabled={busy !== null || step.to_version_vulns.length > 0} aria-label={`Open fix PR: ${step.package} in ${t.name}`} onClick={() => open(t.service_id)}>
             {busy === t.service_id ? "Opening…" : `Open fix PR in ${t.name}`}
           </Button>
         ),
+      )}
+    </div>
+  );
+}
+
+/** "Fix all" for every service with two or more packages that can be raised, after a confirmation. */
+function FixAllBar({ steps }: { steps: RemediationStep[] }) {
+  const [asking, setAsking] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const services = new Map<number, { name: string; steps: RemediationStep[] }>();
+  for (const step of steps)
+    for (const t of step.targets) {
+      // As the API: a package with an open or merged pull request is left out.
+      if (!t.can_open_pr || step.to_version_vulns.length > 0 || (t.pr_state && t.pr_state !== "CLOSED")) continue;
+      const found = services.get(t.service_id) ?? { name: t.name, steps: [] };
+      found.steps.push(step);
+      services.set(t.service_id, found);
+    }
+  const offered = [...services].filter(([, s]) => s.steps.length >= 2);
+  if (offered.length === 0) return null;
+  const chosen = offered.find(([id]) => id === asking);
+
+  const fix = async (id: number) => {
+    setBusy(true);
+    const r = await openServiceFixPr(id);
+    setBusy(false);
+    if (!r.ok) return void toast.error(r.error);
+    setAsking(null);
+    const n = r.value.skipped.length;
+    opened(r.value, n > 0 ? `${n} ${n === 1 ? "package was" : "packages were"} left out; the pull request says why.` : "");
+  };
+  return (
+    <div className="mt-6">
+      <div className="flex flex-wrap gap-2">
+        {offered.map(([id, s]) => (
+          <Button key={id} size="sm" variant="outline" id={`fix-all-${id}`} disabled={busy} aria-expanded={asking === id} aria-controls={asking === id ? "fix-all-confirm" : undefined} onClick={() => setAsking(asking === id ? null : id)}>
+            Fix all in {s.name}
+          </Button>
+        ))}
+      </div>
+      {chosen && (
+        <div key={chosen[0]} id="fix-all-confirm" ref={focus} tabIndex={-1} role="group" aria-label={`Confirm: fix all in ${chosen[1].name}`} className="mt-3 rounded border border-line p-4">
+          <p className="font-semibold">One pull request in {chosen[1].name} with these upgrades:</p>
+          <ul className="my-2 list-disc pl-5">
+            {chosen[1].steps.map((step) => (
+              <li key={step.package_id} className="break-words">
+                {step.package} {step.from_version} to {step.to_version}
+              </li>
+            ))}
+          </ul>
+          <p className="mb-3 max-w-[75ch] text-xs text-fg2">Packages that cannot be raised safely are left out and listed in the pull request.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={busy} onClick={() => fix(chosen[0])}>
+              {busy ? "Opening…" : "Open pull request"}
+            </Button>
+            <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+                document.getElementById(`fix-all-${chosen[0]}`)?.focus();
+                setAsking(null);
+              }}>
+              Cancel
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -63,6 +128,9 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
     })),
   );
   const [pending, start] = useTransition();
+  const [all, setAll] = useState(false);
+  // Pull request state comes from the latest server render, not from the rows kept in state.
+  const fresh = (step: RemediationStep) => steps.find((s) => s.package_id === step.package_id) ?? step;
   const tracked = rows.filter((r) => r.saved);
   const done = tracked.filter((r) => r.saved!.status === "DONE").length;
 
@@ -92,14 +160,18 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
   const share = (n: number) => `${(n / total) * 100}%`;
   return (
     <>
+      {canFix && <FixAllBar steps={steps} />}
       <ol aria-label="Upgrades" className="mb-6 mt-6">
-        {rows.map(({ step, saved }, i) => {
+        {(all ? rows : rows.slice(0, FIRST)).map(({ step, saved }, i) => {
           const before = rows.slice(0, i).reduce((n, r) => n + r.step.new_coverage, 0);
           const fixed = before + step.new_coverage;
           const isDone = saved?.status === "DONE";
           return (
             <li
               key={step.step}
+              // "Show all" goes away when pressed: focus moves to the first row it revealed.
+              ref={i === FIRST ? focus : undefined}
+              tabIndex={i === FIRST ? -1 : undefined}
               className={cn(
                 "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 border-t border-line py-4 md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)_11rem]",
                 tracked.length > 0 && "md:grid-cols-[minmax(0,26rem)_minmax(0,1fr)_11rem_7rem]",
@@ -152,11 +224,16 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
                   {isDone ? "Undo" : "Mark done"}
                 </Button>
               )}
-              {canFix && <FixPrs step={step} />}
+              {canFix && <FixPrs step={fresh(step)} />}
             </li>
           );
         })}
       </ol>
+      {!all && rows.length > FIRST && (
+        <Button variant="outline" className="mb-6" onClick={() => setAll(true)}>
+          Show all {rows.length}
+        </Button>
+      )}
       <div className="flex flex-wrap items-center gap-4">
         <Button onClick={save} disabled={pending} variant={tracked.length ? "outline" : "default"}>
           {tracked.length ? "Start a new plan" : "Save plan"}

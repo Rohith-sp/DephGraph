@@ -21,7 +21,7 @@ from sqlalchemy import text
 
 from app.database import SessionLocal, close_all, get_mongo, get_redis
 from app.observability import configure_logging
-from app.services import cache
+from app.services import cache, job_health
 from app.services.cluster_trigger import LOCK_KEY
 from app.services.queries import rows
 
@@ -205,7 +205,8 @@ async def run_guarded(redis: Any, token: str) -> bool:
     """Lock already held by the caller; always logs, always releases. True when the run completed."""
     ok = False
     try:
-        await recompute(lambda: renew(redis, token))
+        async with job_health.tracked("cluster"):
+            await recompute(lambda: renew(redis, token))
         ok = True
     except LockLost:
         log.warning("cluster_recompute_lock_lost")

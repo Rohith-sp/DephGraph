@@ -364,6 +364,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/remediation/fix-pr/service": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Service Fix Pr
+         * @description One pull request for every fixable package of one service; team admins only.
+         */
+        post: operations["open_service_fix_pr_remediation_fix_pr_service_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/remediation/plan": {
         parameters: {
             query?: never;
@@ -595,6 +615,26 @@ export interface paths {
          * @description Open findings per day over the last 90 days, ending with the live count.
          */
         get: operations["history_stats_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/stats/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jobs
+         * @description Scheduled job health. Uncached: `stale` changes with the clock alone.
+         */
+        get: operations["jobs_stats_jobs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -931,6 +971,12 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** Envelope[FixAllOut] */
+        Envelope_FixAllOut_: {
+            data?: components["schemas"]["FixAllOut"] | null;
+            /** Error */
+            error?: string | null;
+        };
         /** Envelope[FixPrOut] */
         Envelope_FixPrOut_: {
             data?: components["schemas"]["FixPrOut"] | null;
@@ -1079,6 +1125,13 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** Envelope[list[JobHealthOut]] */
+        Envelope_list_JobHealthOut__: {
+            /** Data */
+            data?: components["schemas"]["JobHealthOut"][] | null;
+            /** Error */
+            error?: string | null;
+        };
         /** Envelope[list[MemberOut]] */
         Envelope_list_MemberOut__: {
             /** Data */
@@ -1135,6 +1188,24 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** FixAllCreate */
+        FixAllCreate: {
+            /** Service Id */
+            service_id: number;
+        };
+        /** FixAllOut */
+        FixAllOut: {
+            /** Created */
+            created: boolean;
+            /** Needs Lockfile */
+            needs_lockfile: boolean;
+            /** Packages */
+            packages: components["schemas"]["FixedPackage"][];
+            /** Skipped */
+            skipped: components["schemas"]["SkippedPackage"][];
+            /** Url */
+            url: string;
+        };
         /** FixPrCreate */
         FixPrCreate: {
             /** Package Id */
@@ -1150,6 +1221,15 @@ export interface components {
             needs_lockfile: boolean;
             /** Url */
             url: string;
+        };
+        /** FixedPackage */
+        FixedPackage: {
+            /** Package */
+            package: string;
+            /** Package Id */
+            package_id: number;
+            /** To Version */
+            to_version: string;
         };
         /** GraphEdge */
         GraphEdge: {
@@ -1281,6 +1361,25 @@ export interface components {
              * @enum {string}
              */
             role: "member" | "admin";
+        };
+        /** JobHealthOut */
+        JobHealthOut: {
+            /** Failed */
+            failed: boolean;
+            /** Job */
+            job: string;
+            /** Last Duration Ms */
+            last_duration_ms: number | null;
+            /** Last Error */
+            last_error: string | null;
+            /** Last Failure At */
+            last_failure_at: string | null;
+            /** Last Started At */
+            last_started_at: string | null;
+            /** Last Success At */
+            last_success_at: string | null;
+            /** Stale */
+            stale: boolean;
         };
         /** KeepaliveOut */
         KeepaliveOut: {
@@ -1433,6 +1532,10 @@ export interface components {
             can_open_pr: boolean;
             /** Name */
             name: string;
+            /** Pr State */
+            pr_state: ("OPEN" | "MERGED" | "CLOSED") | null;
+            /** Pr Url */
+            pr_url: string | null;
             /** Service Id */
             service_id: number;
         };
@@ -1642,6 +1745,15 @@ export interface components {
              * @default 0
              */
             UNSCORED: number;
+        };
+        /** SkippedPackage */
+        SkippedPackage: {
+            /** Package */
+            package: string;
+            /** Reason */
+            reason: string;
+            /** Url */
+            url?: string | null;
         };
         /** SkippedSample */
         SkippedSample: {
@@ -2395,6 +2507,39 @@ export interface operations {
             };
         };
     };
+    open_service_fix_pr_remediation_fix_pr_service_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FixAllCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_FixAllOut_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     create_plan_remediation_plan_post: {
         parameters: {
             query?: never;
@@ -2885,6 +3030,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Envelope_list_RiskPoint__"];
+                };
+            };
+        };
+    };
+    jobs_stats_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope_list_JobHealthOut__"];
                 };
             };
         };

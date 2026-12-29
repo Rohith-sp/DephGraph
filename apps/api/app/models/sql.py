@@ -393,3 +393,34 @@ class MaintainerEmail(Base):
     )
     email: Mapped[str] = mapped_column(String(255), primary_key=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, server_default="false")
+
+
+class JobRun(Base):
+    """Last run of each scheduled job (migration 020)."""
+
+    __tablename__ = "job_run"
+
+    job: Mapped[str] = mapped_column(Text, primary_key=True)
+    last_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    last_duration_ms: Mapped[int | None] = mapped_column(Integer)
+
+
+class FixPullRequest(Base):
+    __tablename__ = "fix_pull_request"
+    service_id: Mapped[int] = mapped_column(
+        BigInteger, _fk("service.service_id"), primary_key=True, autoincrement=False
+    )
+    package_id: Mapped[int] = mapped_column(
+        BigInteger, _fk("package.package_id"), primary_key=True, autoincrement=False
+    )
+    to_version: Mapped[str] = mapped_column(String(100), primary_key=True)
+    branch: Mapped[str] = mapped_column(String(255))
+    pr_number: Mapped[int] = mapped_column(Integer)
+    url: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(10), server_default="OPEN")
+    created_at: Mapped[datetime] = _now()
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

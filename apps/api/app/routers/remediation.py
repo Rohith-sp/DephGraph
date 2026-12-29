@@ -12,6 +12,8 @@ from app.models.sql import RemediationAction, RemediationPlan
 from app.schemas.analysis import (
     ActionOut,
     ActionPatch,
+    FixAllCreate,
+    FixAllOut,
     FixPrCreate,
     FixPrOut,
     PlanCreate,
@@ -99,7 +101,13 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
                 "vuln_ids": sorted({r["vuln_id"] for r in rs}),
                 "services_affected": sorted({r["service_name"] for r in rs}),
                 "targets": [
-                    {"service_id": sid, "name": name, "can_open_pr": can}
+                    {
+                        "service_id": sid,
+                        "name": name,
+                        "can_open_pr": can,
+                        "pr_url": None,
+                        "pr_state": None,
+                    }
                     for sid, (name, can) in sorted(_targets(rs).items())
                 ],
                 "new_coverage": s["new_coverage"],
@@ -129,6 +137,26 @@ async def saved_state(session: AsyncSession, team_id: int) -> dict[str, tuple[in
     }
 
 
+async def add_fix_prs(session: AsyncSession, team_id: int, steps: list[dict[str, Any]]) -> bool:
+    """Put the saved fix pull request of each (service, package, version) on its plan target; an open
+    one to another version counts too (fix-all leaves such a package out). False when the saved ones
+    could not be read."""
+    saved = await fix_pr.saved_prs(session, team_id)
+    if saved is None:
+        return False
+    by_key = {(p["service_id"], p["package_id"], p["to_version"]): p for p in saved}
+    opened = {(p["service_id"], p["package_id"]): p for p in saved if p["state"] == "OPEN"}
+    for s in steps:
+        for t in s["targets"]:
+            key = (t["service_id"], s["package_id"])
+            pr = by_key.get((*key, s["to_version"]))
+            if not pr or pr["state"] != "OPEN":
+                pr = opened.get(key) or pr
+            if pr:
+                t["pr_url"], t["pr_state"] = pr["url"], pr["state"]
+    return True
+
+
 @router.get("/plan/{team_id}", response_model=Envelope[list[PlanStep]])
 async def get_plan(
     team_id: BigId, request: Request, session: DbSession, member: CurrentMember
@@ -141,6 +169,7 @@ async def get_plan(
         # an answer OSV could not check is not worth keeping: the next request asks again
         complete = not settings.gate_live_lookup or all(s["to_version_checked"] for s in steps)
         saved = await saved_state(session, team_id)
+        complete = await add_fix_prs(session, team_id, steps) and complete
         for s in steps:
             s["plan_id"], s["action_seq"], s["action_status"] = saved.get(
                 f"Upgrade {s['package']} {s['from_version']}",
@@ -148,7 +177,7 @@ async def get_plan(
             )
         return json.dumps([{k: s[k] for k in PlanStep.model_fields} for s in steps])
 
-    return await cached_json(request, build, member, ver="v6:", keep=lambda: complete)
+    return await cached_json(request, build, member, ver="v7:", keep=lambda: complete)
 
 
 @router.post("/plan", response_model=Envelope[PlanOut], status_code=201)
@@ -202,6 +231,14 @@ async def open_fix_pr(
 ) -> dict[str, Any]:
     """Open a pull request that raises one package in one service; team admins only."""
     return ok(await fix_pr.open_pr(session, member, body.service_id, body.package_id))
+
+
+@router.post("/fix-pr/service", response_model=Envelope[FixAllOut], status_code=201)
+async def open_service_fix_pr(
+    body: FixAllCreate, session: DbSession, member: CurrentMember
+) -> dict[str, Any]:
+    """One pull request for every fixable package of one service; team admins only."""
+    return ok(await fix_pr.open_service_pr(session, member, body.service_id))
 
 
 @router.patch("/plan/{plan_id}/actions/{seq}", response_model=Envelope[ActionOut])

@@ -13,7 +13,11 @@ test("picking a team shows its plan, each step adding to the last", async ({ pag
   await page.getByRole("navigation", { name: "Team" }).getByRole("link", { name: "Payments" }).click();
   await expect(page).toHaveURL(/team_id=2/);
   const steps = await apiData<Step[]>(request, "/remediation/plan/2");
-  await expect(upgrades(page)).toHaveCount(steps.length);
+  await expect(upgrades(page)).toHaveCount(Math.min(steps.length, 10));
+  if (steps.length > 10) {
+    await (await hydrated(page.getByRole("button", { name: `Show all ${steps.length}` }))).click();
+    await expect(upgrades(page)).toHaveCount(steps.length);
+  }
   let fixed = 0;
   for (const [i, s] of steps.entries()) {
     fixed += s.new_coverage;
@@ -43,6 +47,17 @@ test("save the plan, tick an upgrade off, and find it again after a reload", asy
 test("an admin asking for a fix PR is told the GitHub App is not configured", async ({ page }) => {
   await page.goto("/remediation");
   await (await hydrated(page.getByRole("button", { name: /^Open fix PR/ }).first())).click();
+  await expect(page.getByText("The GitHub App is not configured")).toBeVisible();
+});
+
+test("fix all lists what it will change before anything is sent", async ({ page }) => {
+  await page.goto("/remediation");
+  const all = page.getByRole("button", { name: /^Fix all in / });
+  test.skip((await all.count()) === 0, "no seeded service has two fixable direct packages");
+  await (await hydrated(all.first())).click();
+  const confirm = page.getByRole("group", { name: /^Confirm: fix all in / });
+  expect(await confirm.getByRole("listitem").count()).toBeGreaterThan(1);
+  await confirm.getByRole("button", { name: "Open pull request" }).click();
   await expect(page.getByText("The GitHub App is not configured")).toBeVisible();
 });
 

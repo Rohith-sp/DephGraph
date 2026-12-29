@@ -4,8 +4,9 @@ from sqlalchemy import text
 from app.auth import CurrentMember, get_current_user
 from app.database import DbSession
 from app.schemas.analysis import RiskPoint, StatsOut
-from app.schemas.common import Envelope
-from app.services import risk_history
+from app.schemas.common import Envelope, ok
+from app.schemas.jobs import JobHealthOut
+from app.services import job_health, risk_history
 from app.services.cache import cached_json
 from app.services.queries import (
     LATEST,
@@ -58,3 +59,9 @@ async def overview(request: Request, session: DbSession, member: CurrentMember) 
 async def history(request: Request, session: DbSession, member: CurrentMember) -> Response:
     """Open findings per day over the last 90 days, ending with the live count."""
     return await cached_json(request, lambda: risk_history.series(session, member), member)
+
+
+@router.get("/jobs", response_model=Envelope[list[JobHealthOut]])
+async def jobs(session: DbSession, member: CurrentMember) -> dict[str, object]:
+    """Scheduled job health. Uncached: `stale` changes with the clock alone."""
+    return ok(await job_health.report(session, member.user_id))

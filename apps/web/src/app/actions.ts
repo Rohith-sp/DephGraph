@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { clearGitHubToken } from "@/lib/github-user";
 import { bad, mutate, run, type Result } from "@/lib/run";
 import { createClient } from "@/lib/supabase/server";
-import type { ActionStatus, Advisory, CreatedToken, FixPr, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
+import type { ActionStatus, Advisory, CreatedToken, FixAll, FixPr, PlanAction, RemediationPlan, ScanResult } from "@/lib/types";
 
 export async function signOut() {
   await (await createClient()).auth.signOut();
@@ -94,6 +94,12 @@ export async function readAdvisory(vulnId: number): Promise<Result<Advisory>> {
 export async function openFixPr(serviceId: number, packageId: number): Promise<Result<FixPr>> {
   if (!Number.isInteger(serviceId) || !Number.isInteger(packageId)) return bad;
   return mutate<FixPr>("/remediation/fix-pr", "POST", { service_id: serviceId, package_id: packageId });
+}
+
+/** One pull request for every fixable package of a service. */
+export async function openServiceFixPr(serviceId: number): Promise<Result<FixAll>> {
+  if (!Number.isInteger(serviceId)) return bad;
+  return mutate<FixAll>("/remediation/fix-pr/service", "POST", { service_id: serviceId });
 }
 
 export async function recomputeClusters(): Promise<Result<{ status: string }>> {

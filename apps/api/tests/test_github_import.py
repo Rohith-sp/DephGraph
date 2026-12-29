@@ -29,9 +29,10 @@ SHA = "a" * 40
 
 
 @pytest.fixture(autouse=True)
-def _cfg(monkeypatch):
+async def _cfg(monkeypatch):
     configure_app(monkeypatch)
     monkeypatch.setattr(settings, "github_webhook_secret", SECRET)
+    await get_mongo()["import_sources"].delete_many({})  # reseed only resets Postgres
 
 
 async def scalar(sql: str, **p):
@@ -164,7 +165,11 @@ async def test_stale_push_is_dropped_when_it_is_no_longer_the_branch_head(client
 
 @respx.mock
 async def test_unrelated_paths_touch_nothing_and_call_no_github(client, reseed):
-    await add_service("mono-web", "web")
+    web = await add_service("mono-web", "web")
+    for sid in (1, web):  # imported before, with no includes
+        await get_mongo()["import_sources"].update_one(
+            {"_id": sid}, {"$set": {"paths": []}}, upsert=True
+        )
     body = push(("docs/readme.md", "src/requirements.txt", "web/sub/package.json", "x.json.bak"))
     r = await post(client, body, event="push")
     assert r.json()["data"] == {"services": 0, "imported": 0}
@@ -572,6 +577,52 @@ async def test_included_requirements_are_imported(client, reseed):
     assert await scalar(
         "SELECT count(*) FROM resolves_to WHERE service_id = 1 AND deploy_seq = :q", q=before + 1
     )
+
+
+async def test_a_push_to_an_included_file_alone_imports_again(client, reseed):
+    before, newer = await deployments(1), "e" * 40
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        shas = [SHA] * 2 + [newer] * 2
+        router.get(f"{API}/repos/{REPO}/git/ref/heads/main").mock(
+            side_effect=[httpx.Response(200, json={"object": {"sha": s}}) for s in shas]
+        )
+        listing(router, "", ["requirements.txt"])
+        raw(router, "requirements.txt", "-r deps/base.txt\n")
+        raw(router, "deps/base.txt", REQS)
+        await post(client, push(), event="push", headers_extra=hdr())
+        body = push(["deps/base.txt"], sha=newer)
+        r = await post(client, body, event="push", headers_extra=hdr())
+    assert r.json()["data"] == {"services": 1, "imported": 1}
+    assert await deployments(1) == before + 2
+
+
+async def test_berry_workspace_dev_dependencies_are_not_imported(client, reseed):
+    lock = (
+        "__metadata:\n  version: 8\n\n"
+        '"web@workspace:packages/web":\n  resolution: "web@workspace:packages/web"\n'
+        "  dependencies:\n    lodash: ^4\n    jest: ^29\n\n"
+        '"lodash@npm:^4":\n  resolution: "lodash@npm:4.17.21"\n\n'
+        '"jest@npm:^29":\n  resolution: "jest@npm:29.0.0"\n'
+    )
+    member = json.dumps({"dependencies": {"lodash": "^4"}, "devDependencies": {"jest": "^29"}})
+    with mock_upstreams() as router:
+        installed(REPO, router=router)
+        head(router)
+        listing(router, "", ["yarn.lock"])
+        raw(router, "yarn.lock", lock)
+        raw(router, "packages/web/package.json", member)
+        r = await post(client, push(["yarn.lock"]), event="push", headers_extra=hdr())
+    assert r.json()["data"] == {"services": 1, "imported": 1}
+    assert (
+        await scalar(
+            "SELECT string_agg(p.name, ',') FROM resolves_to r JOIN package p USING (package_id) "
+            "WHERE r.service_id = 1 AND r.deploy_seq = "
+            "(SELECT max(deploy_seq) FROM deployment WHERE service_id = 1)"
+        )
+        == "lodash"
+    )
+    assert await github_import._read_sources(1) == {"packages/web/package.json"}
 
 
 async def test_unreadable_include_keeps_the_last_deployment(client, reseed):

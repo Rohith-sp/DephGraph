@@ -2,6 +2,7 @@
 
 import base64
 import hashlib
+import hmac
 import json
 import uuid
 
@@ -13,6 +14,7 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, get_redis
 from app.services import cache, fix_pr, risk_history, sbom, upgrade
+from app.services.queries import open_vuln_rows
 from tests.github_app import API, configure_app, installed
 
 CRON = {"X-Cron-Secret": "test-cron-secret"}
@@ -91,7 +93,7 @@ async def target(client, auth, reseed):
     pytest.fail("the seed has no upgrade a pull request could be opened for")
 
 
-def github_repo(gh, content: str, *extra: str) -> None:
+def github_repo(gh, content: str, *extra: str, pulls: bool = True) -> None:
     installed(REPO, router=gh)
     gh.get(URL).respond(200, json={"default_branch": "main"})
     gh.get(f"{URL}/git/ref/heads/main").respond(200, json={"object": {"sha": "abc"}})
@@ -101,7 +103,8 @@ def github_repo(gh, content: str, *extra: str) -> None:
     )
     for n in names:
         gh.get(f"{URL}/contents/api/{n}").respond(200, text=content if n == names[0] else "")
-    gh.get(f"{URL}/pulls").respond(200, json=[])
+    if pulls:
+        gh.get(f"{URL}/pulls").respond(200, json=[])
 
 
 async def test_opens_a_pull_request(client, auth, monkeypatch, target):
@@ -113,7 +116,9 @@ async def test_opens_a_pull_request(client, auth, monkeypatch, target):
         github_repo(gh, content, "poetry.lock")
         ref = gh.post(f"{URL}/git/refs").respond(201, json={})
         put = gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
-        pr = gh.post(f"{URL}/pulls").respond(201, json={"html_url": "https://github.com/pr/1"})
+        pr = gh.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/1", "number": 1}
+        )
         r = await client.post("/remediation/fix-pr", json=body, headers=auth)
     assert r.status_code == 201, r.text
     assert r.json()["data"] == {
@@ -121,6 +126,7 @@ async def test_opens_a_pull_request(client, auth, monkeypatch, target):
         "created": True,
         "needs_lockfile": True,
     }
+    assert await saved() == [(sid, step["package_id"], step["to_version"], 1, "OPEN")]
     branch = json.loads(ref.calls[0].request.content)["ref"].removeprefix("refs/heads/")
     sent = json.loads(put.calls[0].request.content)
     written = base64.b64decode(sent["content"]).decode()
@@ -132,12 +138,21 @@ async def test_opens_a_pull_request(client, auth, monkeypatch, target):
     assert step["vulns_fixed"][0] in opened["body"] and "poetry.lock" in opened["body"]
 
 
+async def saved():
+    return [
+        (r["service_id"], r["package_id"], r["to_version"], r["pr_number"], r["state"])
+        for r in await sql("SELECT * FROM fix_pull_request ORDER BY package_id")
+    ]
+
+
 async def test_open_pull_request_is_reused(client, auth, monkeypatch, target):
     configure_app(monkeypatch)
     body = {"service_id": target[0], "package_id": target[1]["package_id"]}
     with respx.mock as gh:
         github_repo(gh, "")
-        gh.get(f"{URL}/pulls").respond(200, json=[{"html_url": "https://github.com/pr/7"}])
+        gh.get(f"{URL}/pulls").respond(
+            200, json=[{"html_url": "https://github.com/pr/7", "number": 7}]
+        )
         r = await client.post("/remediation/fix-pr", json=body, headers=auth)
     assert r.json()["data"]["url"] == "https://github.com/pr/7"
     assert r.json()["data"]["created"] is False
@@ -151,7 +166,7 @@ async def test_branch_taken_by_a_concurrent_request(client, auth, monkeypatch, t
         gh.get(f"{URL}/pulls").mock(
             side_effect=[
                 httpx.Response(200, json=[]),
-                httpx.Response(200, json=[{"html_url": "https://github.com/pr/7"}]),
+                httpx.Response(200, json=[{"html_url": "https://github.com/pr/7", "number": 7}]),
             ]
         )
         gh.post(f"{URL}/git/refs").respond(422, json={})
@@ -418,7 +433,9 @@ async def test_plan_and_pull_request_name_the_same_clean_version(
         web.get(f"{upgrade.PYPI_URL}/private/1/json").respond(404)
         web.post(f"{URL}/git/refs").respond(201, json={})
         put = web.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
-        pr = web.post(f"{URL}/pulls").respond(201, json={"html_url": "https://github.com/pr/1"})
+        pr = web.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/1", "number": 1}
+        )
         r = await client.post("/remediation/fix-pr", json=body, headers=auth)
     assert r.status_code == 201, r.text
     written = base64.b64decode(json.loads(put.calls[0].request.content)["content"]).decode()
@@ -492,7 +509,260 @@ async def test_includes_mean_conflicts_were_not_checked(client, auth, monkeypatc
         github_repo(gh, f"-r base.txt\n{step['package']}==0.0.1\n")
         gh.post(f"{URL}/git/refs").respond(201, json={})
         gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
-        pr = gh.post(f"{URL}/pulls").respond(201, json={"html_url": "https://github.com/pr/1"})
+        pr = gh.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/1", "number": 1}
+        )
         r = await client.post("/remediation/fix-pr", json=body, headers=auth)
     assert r.status_code == 201, r.text
     assert "was not checked" in json.loads(pr.calls[0].request.content)["body"]
+
+
+# ---- saved pull requests ------------------------------------------------------------------
+
+
+async def test_plan_shows_the_saved_pull_request_and_the_webhook_updates_it(
+    client, auth, monkeypatch, target
+):
+    configure_app(monkeypatch)
+    monkeypatch.setattr(settings, "github_webhook_secret", "hook")
+    sid, step = target
+    team = (await sql("SELECT team_id FROM service WHERE service_id = :s", s=sid))[0]["team_id"]
+
+    async def shown():
+        plan = (await client.get(f"/remediation/plan/{team}", headers=auth)).json()["data"]
+        found = next(s for s in plan if s["package_id"] == step["package_id"])
+        return next(
+            (t["pr_url"], t["pr_state"]) for t in found["targets"] if t["service_id"] == sid
+        )
+
+    async def no_review(*_):  # "reopened" is also reviewed by the gate; not what is tested here
+        return {}
+
+    monkeypatch.setattr("app.routers.pr_gate.process", no_review)
+    assert await shown() == (None, None)
+    with respx.mock as gh:
+        github_repo(gh, "")
+        gh.get(f"{URL}/pulls").respond(
+            200, json=[{"html_url": "https://github.com/pr/7", "number": 7}]
+        )
+        await client.post(
+            "/remediation/fix-pr",
+            json={"service_id": sid, "package_id": step["package_id"]},
+            headers=auth,
+        )
+    assert await shown() == ("https://github.com/pr/7", "OPEN")
+    branch = (await sql("SELECT branch FROM fix_pull_request"))[0]["branch"]
+
+    await sql("UPDATE service SET github_repo_id = 99 WHERE service_id = :s", s=sid)
+
+    async def deliver(action, at, merged=False, repo_id=99, name=REPO):
+        url = f"https://github.com/{name}/pull/7"
+        body = json.dumps(
+            {
+                "action": action,
+                "pull_request": {
+                    "number": 7,
+                    "html_url": url,
+                    "merged": merged,
+                    "updated_at": at,
+                    "head": {"sha": "abc", "ref": branch},
+                },
+                "repository": {
+                    "id": repo_id,
+                    "full_name": name,
+                    "html_url": f"https://github.com/{name}",
+                },
+            }
+        ).encode()
+        signature = hmac.new(b"hook", body, hashlib.sha256).hexdigest()
+        r = await client.post(
+            "/pr-gate/webhook",
+            content=body,
+            headers={
+                "X-GitHub-Event": "pull_request",
+                "X-Hub-Signature-256": f"sha256={signature}",
+                "X-GitHub-Delivery": uuid.uuid4().hex,
+            },
+        )
+        assert r.status_code == 200, r.text
+        return r.json()["data"]
+
+    await deliver("closed", "2030-01-01T00:00:02Z", repo_id=1, name="other/shop")
+    assert (await shown())[1] == "OPEN"
+    assert await deliver("closed", "2030-01-01T00:00:02Z") == {"fix_prs_updated": 1}
+    assert (await shown())[1] == "CLOSED"
+    assert await deliver("closed", "2030-01-01T00:00:01Z", merged=True) == {"fix_prs_updated": 0}
+    await deliver("reopened", "2030-01-01T00:00:03Z")
+    assert (await shown())[1] == "OPEN"
+    await deliver("closed", "2030-01-01T00:00:04Z", merged=True, name="acme/store")  # renamed
+    await deliver("reopened", "2030-01-01T00:00:05Z")  # a merge is final
+    assert await shown() == ("https://github.com/acme/store/pull/7", "MERGED")
+
+
+# ---- fix all ------------------------------------------------------------------------------
+
+
+async def all_direct(sid: int) -> list[str]:
+    """Make two vulnerable packages of the service direct and one not, all with a fix."""
+    team = (await sql("SELECT team_id FROM service WHERE service_id = :s", s=sid))[0]["team_id"]
+    async with SessionLocal() as session:
+        found = await open_vuln_rows(session, team)  # latest deployment, minus waivers
+    names = sorted({r["package_name"] for r in found if r["service_id"] == sid and r["fixed_in"]})
+    assert len(names) >= 2, "the seed service needs two fixable packages"
+    await sql("UPDATE resolves_to SET is_direct = true WHERE service_id = :s", s=sid)
+    await cache.bump(catalog=True)
+    return names
+
+
+async def test_fix_all_opens_one_pull_request(client, auth, monkeypatch, target):
+    configure_app(monkeypatch)
+    sid = target[0]
+    names = await all_direct(sid)
+    pinned, missing = names[:-1], names[-1]
+    content = "".join(f"{n}==0.0.1\n" for n in pinned)
+    body = {"service_id": sid}
+    with respx.mock as gh:
+        github_repo(gh, content)
+        ref = gh.post(f"{URL}/git/refs").respond(201, json={})
+        put = gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+        pr = gh.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/2", "number": 2}
+        )
+        r = await client.post("/remediation/fix-pr/service", json=body, headers=auth)
+    assert r.status_code == 201, r.text
+    data = r.json()["data"]
+    assert sorted(p["package"] for p in data["packages"]) == pinned
+    assert missing in [s["package"] for s in data["skipped"]]
+    assert put.call_count == 1 and missing in json.loads(pr.calls[0].request.content)["body"]
+    assert len(await saved()) == len(pinned)
+    branch = json.loads(ref.calls[0].request.content)["ref"]
+
+    with respx.mock as gh:  # all of them have an open pull request now: no second one
+        github_repo(gh, content)
+        r = await client.post("/remediation/fix-pr/service", json=body, headers=auth)
+    assert r.status_code == 422, r.text
+    assert all(f"{n}: already in PR #2" in r.json()["error"] for n in pinned)
+
+    await sql("DELETE FROM fix_pull_request")  # as if saving had failed
+    with respx.mock as gh:  # the same upgrades again: the same branch, so the same pull request
+        github_repo(gh, content)
+        found = gh.get(f"{URL}/pulls").respond(
+            200, json=[{"html_url": "https://github.com/pr/2", "number": 2}]
+        )
+        r = await client.post("/remediation/fix-pr/service", json=body, headers=auth)
+    assert r.json()["data"]["created"] is False, r.text
+    assert branch.endswith(found.calls[0].request.url.params["head"].split(":")[1])
+
+    await sql("UPDATE team_member SET role = 'member'")
+    with respx.mock:
+        r = await client.post("/remediation/fix-pr/service", json=body, headers=auth)
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize("state", ["OPEN", "MERGED"])
+async def test_fix_all_leaves_out_what_already_has_a_pull_request(
+    client, auth, monkeypatch, target, state
+):
+    configure_app(monkeypatch)
+    sid = target[0]
+    names = await all_direct(sid)
+    content = "".join(f"{n}==0.0.1\n" for n in names)
+
+    async def fix_all(number: int):
+        with respx.mock(assert_all_called=False) as gh:
+            github_repo(gh, content)
+            gh.post(f"{URL}/git/refs").respond(201, json={})
+            gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+            gh.post(f"{URL}/pulls").respond(
+                201, json={"html_url": f"https://github.com/pr/{number}", "number": number}
+            )
+            r = await client.post(
+                "/remediation/fix-pr/service", json={"service_id": sid}, headers=auth
+            )
+        assert r.status_code == 201, r.text
+        return r.json()["data"]
+
+    first = (await fix_all(1))["packages"][0]
+    await sql("DELETE FROM fix_pull_request WHERE package_id <> :p", p=first["package_id"])
+    await sql("UPDATE fix_pull_request SET state = :s", s=state)
+    data = await fix_all(2)
+    assert first["package"] not in [p["package"] for p in data["packages"]]
+    (skip,) = [s for s in data["skipped"] if s["package"] == first["package"]]
+    assert skip == {
+        "package": first["package"],
+        "reason": "already in PR #1",
+        "url": "https://github.com/pr/1",
+    }
+
+
+@pytest.fixture
+async def no_fix_table(target):
+    """The API is deployed, migration 021 is not."""
+    await sql("ALTER TABLE fix_pull_request RENAME TO fix_pull_request_away")
+    await cache.bump(catalog=True)
+    try:
+        yield
+    finally:
+        await sql("ALTER TABLE fix_pull_request_away RENAME TO fix_pull_request")
+
+
+async def test_plan_and_fix_pr_work_without_the_table(
+    client, auth, monkeypatch, target, no_fix_table
+):
+    configure_app(monkeypatch)
+    sid, step = target
+    for team in (1, 2, 3):
+        r = await client.get(f"/remediation/plan/{team}", headers=auth)
+        assert r.status_code == 200, r.text
+        assert all(t["pr_url"] is None for s in r.json()["data"] for t in s["targets"])
+    with respx.mock as gh:  # the pull request exists even though it cannot be saved
+        github_repo(gh, f"{step['package']}==0.0.1\n")
+        gh.post(f"{URL}/git/refs").respond(201, json={})
+        gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+        gh.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/1", "number": 1}
+        )
+        body = {"service_id": sid, "package_id": step["package_id"]}
+        r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+    assert r.status_code == 201, r.text
+    assert r.json()["data"]["url"] == "https://github.com/pr/1"
+
+
+@pytest.mark.parametrize(
+    ("state", "tip", "status"),
+    [("CLOSED", "old", 201), ("CLOSED", "pushed-since", 409), ("MERGED", "old", 409)],
+)
+async def test_branch_left_by_a_closed_pull_request_is_replaced(
+    client, auth, monkeypatch, target, state, tip, status
+):
+    configure_app(monkeypatch)
+    sid, step = target
+    body = {"service_id": sid, "package_id": step["package_id"]}
+    branch = f"dephgraph/service-{sid}-{step['package']}-{step['to_version']}"
+    await sql(
+        "INSERT INTO fix_pull_request (service_id, package_id, to_version, branch, pr_number, url, "
+        "state) VALUES (:s, :p, :v, :b, 1, 'https://github.com/pr/1', :st)",
+        s=sid,
+        p=step["package_id"],
+        v=step["to_version"],
+        b=branch,
+        st=state,
+    )
+    with respx.mock(assert_all_called=False) as gh:
+        github_repo(gh, f"{step['package']}==0.0.1\n", pulls=False)
+        gh.get(f"{URL}/pulls", params={"state": "closed"}).respond(
+            200, json=[{"head": {"sha": "old"}, "merged_at": None}]
+        )
+        gh.get(f"{URL}/pulls", params={"state": "open"}).respond(200, json=[])
+        gh.get(f"{URL}/git/ref/heads/{branch}").respond(200, json={"object": {"sha": tip}})
+        gone = gh.delete(f"{URL}/git/refs/heads/{branch}").respond(204)
+        gh.post(f"{URL}/git/refs").mock(
+            side_effect=[httpx.Response(422, json={}), httpx.Response(201, json={})]
+        )
+        gh.put(f"{URL}/contents/api/requirements.txt").respond(200, json={})
+        gh.post(f"{URL}/pulls").respond(
+            201, json={"html_url": "https://github.com/pr/2", "number": 2}
+        )
+        r = await client.post("/remediation/fix-pr", json=body, headers=auth)
+    assert r.status_code == status, r.text
+    assert gone.called == (status == 201)

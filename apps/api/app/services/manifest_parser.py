@@ -504,9 +504,30 @@ def _yarn_edges(
     return tuple(f for f in found if f)
 
 
-def _parse_yarn_berry(content: str, package_json: str | None) -> list[ParsedPackage]:
+def berry_workspaces(content: str) -> list[str]:
+    """Directories of a yarn berry lockfile's member workspaces (the root, ".", excluded), relative
+    to the lockfile. Empty for yarn v1 and unreadable lockfiles."""
+    if "__metadata:" not in content:
+        return []
+    try:
+        found = [v.get("resolution", "") for v in _load_yaml(content).values()]
+        return sorted({r.rpartition("@workspace:")[2] for r in found if "@workspace:" in r} - {"."})
+    except MANIFEST_ERRORS:
+        return []  # parse_manifest reports it
+
+
+def _dev_only(package_json: str | None) -> set[str]:
+    doc = json.loads(package_json) if package_json else {}
+    prod = {**(doc.get("dependencies") or {}), **(doc.get("optionalDependencies") or {})}
+    return set(doc.get("devDependencies") or {}) - set(prod)
+
+
+def _parse_yarn_berry(
+    content: str, package_json: str | dict[str, str] | None
+) -> list[ParsedPackage]:
     """Only what a workspace reaches is kept. Berry lists a workspace's devDependencies among its
-    dependencies, so the root package.json says which of the root's are dev-only."""
+    dependencies, so each workspace's package.json says which are dev-only (without it, all count
+    as production)."""
     doc = _load_yaml(content)
     by_spec: dict[str, tuple[str, str]] = {}
     by_name: dict[str, list[tuple[str, str]]] = {}
@@ -538,18 +559,11 @@ def _parse_yarn_berry(content: str, package_json: str | None) -> list[ParsedPack
             out += [hit] if hit else by_name.get(n, [])
         return out
 
-    manifest = json.loads(package_json) if package_json else {}
-    prod = {**(manifest.get("dependencies") or {}), **(manifest.get("optionalDependencies") or {})}
-    dev_only = set(manifest.get("devDependencies") or {}) - set(prod)
-    # shortcut: only the root package.json is read, so a member workspace's devDependencies are
-    # kept; upgrade by passing every workspace's package.json.
-    direct = {
-        c
-        for res, deps in workspaces
-        for c in children(
-            {n: r for n, r in deps.items() if not (res.endswith("@workspace:.") and n in dev_only)}
-        )
-    }
+    manifests = {".": package_json} if isinstance(package_json, str) else package_json or {}
+    direct: set[tuple[str, str]] = set()
+    for res, deps in workspaces:
+        dev = _dev_only(manifests.get(res.rpartition("@workspace:")[2]))
+        direct.update(children({n: r for n, r in deps.items() if n not in dev}))
     keep = _walk(direct, lambda n: children(nodes[n])) if workspaces else set(nodes)
     return [
         ParsedPackage(
@@ -562,7 +576,9 @@ def _parse_yarn_berry(content: str, package_json: str | None) -> list[ParsedPack
     ]
 
 
-def parse_yarn_lock(content: str, package_json: str | None = None) -> list[ParsedPackage]:
+def parse_yarn_lock(
+    content: str, package_json: str | dict[str, str] | None = None
+) -> list[ParsedPackage]:
     if "__metadata:" in content:  # berry
         return _parse_yarn_berry(content, package_json)
     by_spec: dict[str, tuple[str, str]] = {}
@@ -629,10 +645,11 @@ def parse_manifest(
     filename: str = "",
     *,
     pyproject: str | None = None,
-    package_json: str | None = None,
+    package_json: str | dict[str, str] | None = None,
 ) -> list[ParsedPackage]:
     """Raises ValueError on malformed input. `pyproject` / `package_json` are the sibling manifest
-    of a poetry.lock / yarn.lock, which cannot tell dev from production alone.
+    of a poetry.lock / yarn.lock, which cannot tell dev from production alone (`package_json`: the
+    root's, or workspace directory -> text).
 
     A lockfile (picked by filename) lists exact versions plus transitives, so it is deduped by
     (name, version) and needs no resolution; a manifest is deduped by name (first wins).

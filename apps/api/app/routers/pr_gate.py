@@ -15,13 +15,21 @@ from fastapi import (
     HTTPException,
     Request,
 )
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.auth import CurrentMember, get_current_user
 from app.config import settings
 from app.database import DbSession, SessionLocal
 from app.schemas.analysis import VerdictOut
 from app.schemas.common import BigId, Envelope, ok
-from app.services import cache, github, github_import, pr_gate_engine, pr_gate_queue
+from app.services import (
+    cache,
+    fix_pr,
+    github,
+    github_import,
+    pr_gate_engine,
+    pr_gate_queue,
+)
 from app.services.queries import (
     lock_service,
     require_service,
@@ -85,11 +93,12 @@ async def webhook(
         return ok({"skipped": True})
     try:
         payload = json.loads(body)
-        wanted = (
-            _parse(payload)[3] in ACTIONS
-            if x_github_event == "pull_request"
-            else github_import.wanted(x_github_event, payload)
-        )
+        if x_github_event == "pull_request":
+            action = _parse(payload)[3]
+            # "closed" is only of interest for our own fix pull requests (their saved state)
+            wanted = action in ACTIONS or (action == "closed" and fix_pr.is_fix_pr(payload))
+        else:
+            wanted = github_import.wanted(x_github_event, payload)
     except ValueError:  # includes json.JSONDecodeError
         raise HTTPException(422, f"Malformed {x_github_event} payload") from None
     if not wanted:
@@ -112,11 +121,22 @@ async def attempt(
     """Handle a claimed delivery (PR review, or a push / App-install import) and record the
     outcome: done, or scheduled for retry (then raises)."""
     try:
-        result = (
-            await process(payload, delivery_id, started or time.monotonic())
-            if event == "pull_request"
-            else await github_import.handle(event, payload)
-        )
+        if event != "pull_request":
+            result = await github_import.handle(event, payload)
+        else:
+            action, updated = payload.get("action"), 0
+            if action in ("closed", "reopened") and fix_pr.is_fix_pr(payload):
+                try:
+                    updated = await fix_pr.record_state(payload)
+                except (SQLAlchemyError, OSError) as e:
+                    # "closed" has nothing else to do: fail it so the retry job applies it later
+                    if action == "closed":
+                        raise
+                    log.warning("fix_pr_state_failed", delivery_id=delivery_id, error=str(e))
+            if action == "closed":
+                result = {"fix_prs_updated": updated}
+            else:
+                result = await process(payload, delivery_id, started or time.monotonic())
     except Exception as e:
         await pr_gate_queue.fail(delivery_id, e)
         raise

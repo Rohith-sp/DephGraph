@@ -20,6 +20,9 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the report step only
     timeout-minutes: 10
     env:
       API_BASE_URL: ${{ secrets.API_BASE_URL }}
@@ -27,7 +30,8 @@ jobs:
       FORK: ${{ github.event.repository.fork }}
       ENDPOINT: ${{ github.event.schedule == '41 3 * * *' && 'maintainers-sync' || inputs.job || 'osv-sync' }}
     steps:
-      - run: |
+      - id: sync
+        run: |
           if [ -z "$API_BASE_URL" ] || [ -z "$INTERNAL_CRON_SECRET" ]; then
             if [ "$FORK" = "true" ]; then
               echo "::notice::secrets not set on a fork; skipping."
@@ -37,9 +41,47 @@ jobs:
             exit 1
           fi
           curl --fail-with-body --silent --show-error --max-time 290 -X POST \
-            -H "X-Cron-Secret: $INTERNAL_CRON_SECRET" "${API_BASE_URL%/}/internal/$ENDPOINT"
+            --output "$RUNNER_TEMP/sync.txt" \
+            -H "X-Cron-Secret: $INTERNAL_CRON_SECRET" "${API_BASE_URL%/}/internal/$ENDPOINT" || { rc=$?; cat "$RUNNER_TEMP/sync.txt" || true; exit $rc; }
+          cat "$RUNNER_TEMP/sync.txt"
       - name: Keep free tiers awake
+        id: keepalive
         if: ${{ always() && env.API_BASE_URL != '' && env.INTERNAL_CRON_SECRET != '' }}
         run: |
           curl --fail-with-body --silent --show-error --max-time 60 -X POST \
-            -H "X-Cron-Secret: $INTERNAL_CRON_SECRET" "${API_BASE_URL%/}/internal/keepalive"
+            --output "$RUNNER_TEMP/keepalive.txt" \
+            -H "X-Cron-Secret: $INTERNAL_CRON_SECRET" "${API_BASE_URL%/}/internal/keepalive" || { rc=$?; cat "$RUNNER_TEMP/keepalive.txt" || true; exit $rc; }
+          cat "$RUNNER_TEMP/keepalive.txt"
+      - name: Report to a GitHub issue
+        if: ${{ always() && github.event.repository.fork != true }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          SYNC_OUTCOME: ${{ steps.sync.outcome }}
+          KEEPALIVE_OUTCOME: ${{ steps.keepalive.outcome }}
+        run: |
+          # Open (or comment on) one issue per failing job; close it when the job succeeds again.
+          report() { # job outcome [file with the API's error body]
+            export TITLE="Scheduled job failed: $1"
+            number=$(gh issue list --state open --limit 500 --json number,title \
+              --jq 'map(select(.title == env.TITLE))[0].number // empty')
+            if [ "$2" = "success" ]; then
+              if [ -n "$number" ]; then gh issue close "$number" --comment "Succeeded again: $RUN_URL"; fi
+            elif { [ "$2" = "failure" ] || [ "$2" = "cancelled" ]; } && [ "$EVENT" = "schedule" ]; then
+              text="Run: $RUN_URL"
+              if [ -n "${3:-}" ] && [ -s "$3" ]; then
+                # indented: shown verbatim, so nothing in it can mention people
+                text+=$'\n\nAPI response:\n\n'"$(head -c 500 "$3" | sed 's/^/    /')"
+              fi
+              if [ -n "$number" ]; then
+                gh issue comment "$number" --body "$text"
+              else
+                gh issue create --title "$TITLE" --body "$text"
+              fi
+            fi
+          }
+          report "$ENDPOINT" "$SYNC_OUTCOME" "$RUNNER_TEMP/sync.txt"
+          report keepalive "$KEEPALIVE_OUTCOME" "$RUNNER_TEMP/keepalive.txt"

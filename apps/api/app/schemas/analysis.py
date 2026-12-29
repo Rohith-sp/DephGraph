@@ -159,6 +159,8 @@ class PlanTarget(BaseModel):
     service_id: int
     name: str
     can_open_pr: bool  # the service's own manifest may declare it: direct, pip or npm, on GitHub
+    pr_url: str | None  # the fix pull request DephGraph opened for this upgrade, if any
+    pr_state: Literal["OPEN", "MERGED", "CLOSED"] | None
 
 
 class PlanStep(BaseModel):
@@ -191,6 +193,27 @@ class FixPrOut(BaseModel):
     url: str
     created: bool  # False: the pull request was already open
     needs_lockfile: bool  # a lockfile next to the manifest still has the old version
+
+
+class FixAllCreate(BaseModel):
+    service_id: BigBodyId
+
+
+class FixedPackage(BaseModel):
+    package_id: int
+    package: str
+    to_version: str
+
+
+class SkippedPackage(BaseModel):
+    package: str
+    reason: str
+    url: str | None = None  # the pull request that already covers it
+
+
+class FixAllOut(FixPrOut):
+    packages: list[FixedPackage]  # what the pull request raises
+    skipped: list[SkippedPackage]  # vulnerable, but left out
 
 
 class PlanCreate(BaseModel):

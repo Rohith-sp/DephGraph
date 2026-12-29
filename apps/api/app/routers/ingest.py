@@ -7,6 +7,7 @@ transaction. /replay/{manifest_id} re-runs the same projection from a stored doc
 
 import asyncio
 import hashlib
+import posixpath
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
@@ -312,9 +313,11 @@ def _groups(docs: list[dict[str, Any]]) -> tuple[list[list[ParsedPackage]], list
         ),
         None,
     )
-    package_json = next(
-        (d["raw_content"] for d in docs if d.get("filename", "").lower() == "package.json"), None
-    )
+    package_json = {  # by workspace directory: "package.json", "packages/a/package.json"
+        posixpath.dirname(d["filename"]) or ".": d["raw_content"]
+        for d in docs
+        if posixpath.basename(d.get("filename", "")).lower() == "package.json"
+    }
     per_doc = [
         parse_manifest(
             d["ecosystem"],

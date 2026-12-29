@@ -27,7 +27,11 @@ MANIFESTS = {"package.json": "npm", "cargo.toml": "cargo", "go.mod": "go"}
 # manifests/lockfiles whose changes we cannot read: the gate says so instead of passing silently
 UNPARSED = {"pipfile", "pipfile.lock", "npm-shrinkwrap.json", "go.sum"}
 # Files whose '+' lines cannot be parsed alone: diffed as head vs base instead.
-FULL_FILE_ECOSYSTEM = {"pyproject.toml": "pypi", **{n: eco for n, (eco, _) in LOCKFILES.items()}}
+FULL_FILE_ECOSYSTEM = {
+    "pyproject.toml": "pypi",
+    "go.mod": "go",  # `replace` directives change versions of lines the diff never touches
+    **{n: eco for n, (eco, _) in LOCKFILES.items()},
+}
 RAW = {"Accept": "application/vnd.github.raw+json"}
 MAX_FILE_CHARS = 1_000_000  # same cap as the ingest upload
 MAX_FULL_FILES = 10  # whole-file inspections per PR
@@ -191,11 +195,11 @@ def added_deps(filename: str, patch: str) -> list[tuple[str, str, str]]:
     """(ecosystem, name, version) from a diff's '+' lines.
 
     shortcut: parses added lines in isolation (npm: line-wise JSON, so non-dependency
-    `"key": "value"` lines parse too and simply miss the DB). Lockfiles and pyproject.toml are
+    `"key": "value"` lines parse too and simply miss the DB). FULL_FILE_ECOSYSTEM files are
     diffed whole in `changed_full_file_deps` instead.
     """
     eco = ecosystem_of(filename)
-    if eco is None:
+    if eco is None or eco == "go":
         return []
     lines = [ln[1:] for ln in patch.splitlines() if ln.startswith("+") and not ln.startswith("+++")]
     body = {
@@ -204,7 +208,6 @@ def added_deps(filename: str, patch: str) -> list[tuple[str, str, str]]:
         + ",".join(ln.strip().rstrip(",") for ln in lines if NPM_LINE.match(ln))
         + "}}",
         "cargo": "[dependencies]\n" + "\n".join(lines),
-        "go": "require (\n" + "\n".join(lines) + "\n)",
     }[eco]
     try:
         return [(eco, p.name, p.version) for p in parse_manifest(eco, body)]

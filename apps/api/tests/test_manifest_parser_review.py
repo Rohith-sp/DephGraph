@@ -5,7 +5,11 @@ import json
 
 import pytest
 
-from app.services.manifest_parser import expand_requirements, parse_manifest
+from app.services.manifest_parser import (
+    berry_workspaces,
+    expand_requirements,
+    parse_manifest,
+)
 
 
 def got(eco: str, content: str, filename: str = "", **kw) -> dict[tuple[str, str], bool]:
@@ -134,6 +138,29 @@ def test_yarn_berry_keeps_only_what_production_reaches():
         ("p", "1.2.0"): True,
     }
     assert ("orphan", "1.0.0") not in got("npm", lock, "yarn.lock")
+
+
+def test_yarn_berry_member_dev_dependencies_are_dropped():
+    lock = (
+        "__metadata:\n  version: 8\n\n"
+        '"app@workspace:.":\n  resolution: "app@workspace:."\n  dependencies:\n    a: ^1\n\n'
+        '"web@workspace:packages/web":\n  resolution: "web@workspace:packages/web"\n'
+        "  dependencies:\n    b: ^1\n    jest: ^29\n\n"
+        + berry("a", "^1", "1.0.0")
+        + berry("b", "^1", "1.0.0")
+        + berry("jest", "^29", "29.0.0")
+    )
+    manifests = {
+        ".": json.dumps({"dependencies": {"a": "^1"}}),
+        "packages/web": json.dumps(
+            {"dependencies": {"b": "^1"}, "devDependencies": {"jest": "^29"}}
+        ),
+    }
+    assert berry_workspaces(lock) == ["packages/web"]
+    assert set(got("npm", lock, "yarn.lock", package_json=manifests)) == {
+        ("a", "1.0.0"),
+        ("b", "1.0.0"),
+    }
 
 
 def test_npm_workspace_nested_dependency_is_direct():

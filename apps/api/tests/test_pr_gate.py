@@ -325,9 +325,6 @@ def test_added_deps_parsers():
         ("npm", "axios", "1.6.0")
     ]
     assert github.added_deps("Cargo.toml", '+tokio = "1.2"') == [("cargo", "tokio", "1.2")]
-    assert github.added_deps("go.mod", "+\tgithub.com/gin-gonic/gin v1.9.0") == [
-        ("go", "github.com/gin-gonic/gin", "v1.9.0")
-    ]
     assert github.added_deps("README.md", "+hello") == []
 
 

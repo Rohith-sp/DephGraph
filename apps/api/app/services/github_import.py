@@ -7,12 +7,16 @@ that installation's events count. Each import claims (service, commit sha) in se
 redeliveries and overlapping triggers ingest a commit once; a push whose commit is no longer the
 default branch head is dropped (checked again right before writing, because fetching advisories takes
 seconds), so an older delivery can never overwrite a newer import. A commit without any supported
-manifest empties the service. A requirements
+manifest empties the service. A yarn berry
+lockfile comes with its workspaces' package.json files. The other files an import read (includes,
+workspace manifests) are kept in Mongo `import_sources`, so a push changing one imports again. A
+requirements
 file is stored with the files it includes (-r/-c) inlined; if a -r file cannot be read the import
 fails and the last one stays (an unread -c is skipped). Files come
 from the repo at that sha through a contents:read token and go through the normal ingest path.
 """
 
+import posixpath
 from typing import Any
 from urllib.parse import quote
 
@@ -23,11 +27,12 @@ from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import SessionLocal
+from app.database import SessionLocal, get_mongo
 from app.routers.ingest import ingest_many, record_empty
 from app.schemas.ingest import IngestRequest
 from app.services import alerts, cache, github, http
 from app.services.manifest_parser import (
+    berry_workspaces,
     expand_requirements,
     parse_manifest,
     unread_requirements,
@@ -39,6 +44,7 @@ EVENTS = {"push", "installation", "installation_repositories"}
 PERMISSIONS = {"contents": "read"}
 COMMIT_CAP = 2048  # GitHub lists at most this many commits in a push payload
 STALE_CLAIM_MINUTES = 10
+MAX_WORKSPACES = 100  # package.json fetches per yarn berry import
 
 
 class _IncludeError(Exception):
@@ -108,8 +114,9 @@ async def follow_rename(
     await cache.bump([m["team_id"] for m in moved])
 
 
-def _touches(payload: dict[str, Any], root_path: str) -> bool:
-    """Whether the push changed a supported manifest directly under root_path. A payload at
+def _touches(payload: dict[str, Any], root_path: str, sources: set[str] | None) -> bool:
+    """Whether the push changed a supported manifest directly under root_path, or another file the
+    last import read (`sources`; None = never recorded, so any .txt may be one). A payload at
     GitHub's commit cap is incomplete, and a forced push or one without commit details
     (before != after) may have changed anything: all count as touching."""
     commits = payload.get("commits") or []
@@ -123,13 +130,7 @@ def _touches(payload: dict[str, Any], root_path: str) -> bool:
             directory, _, name = path.rpartition("/")
             if directory == root and _supported(name):
                 return True
-            # a likely -r/-c target. shortcut: includes elsewhere wait for the next manifest change;
-            # upgrade by storing each import's include paths.
-            prefix = f"{root}/" if root else ""
-            if name.endswith(".txt") and (
-                directory == f"{prefix}requirements"
-                or (directory == root and name.startswith("constraints"))
-            ):
+            if path in sources if sources is not None else name.endswith(".txt"):
                 return True
     return False
 
@@ -169,6 +170,51 @@ async def read_files(
     return found
 
 
+def _sources_of(service_id: int) -> tuple[Any, dict[str, int]]:
+    return get_mongo()["import_sources"], {"_id": service_id}
+
+
+async def _read_sources(service_id: int) -> set[str] | None:
+    collection, key = _sources_of(service_id)
+    doc = await collection.find_one(key)
+    return None if doc is None else set(doc["paths"])
+
+
+async def _workspace_manifests(
+    client: httpx.AsyncClient,
+    repo: str,
+    token: str,
+    root_path: str,
+    lockfile: str,
+    sha: str,
+    sources: set[str],
+) -> list[tuple[str, str]]:
+    """(path relative to root_path, content) of a yarn berry lockfile's member package.json files.
+    A missing or unreadable one is left out: that workspace's dependencies all stay production."""
+    auth = {**github.HEADERS, "Authorization": f"Bearer {token}"}
+    members = berry_workspaces(lockfile)
+    if len(members) > MAX_WORKSPACES:
+        # shortcut: members past the cap keep their devDependencies; raise it if a repo needs more
+        log.warning("import_workspaces_capped", repo=repo, count=len(members))
+    found = []
+    for member in members[:MAX_WORKSPACES]:
+        name = f"{member}/package.json"
+        path = f"{root_path.strip('/')}/{name}".lstrip("/")
+        # the lockfile is untrusted: stay inside its own directory
+        if posixpath.normpath(name) != name or name.startswith(("/", "../")) or len(name) > 255:
+            continue
+        sources.add(path)
+        url = f"{github.API}/repos/{repo}/contents/{quote(path)}"
+        try:
+            content = await github._file_at(client, url, auth, ref=sha)
+            if content:
+                parse_manifest("npm", content, name)
+                found.append((name, content))
+        except (github.TooLarge, ValueError):
+            log.warning("import_workspace_skipped", repo=repo, file=path, sha=sha)
+    return found
+
+
 async def _inline_includes(
     client: httpx.AsyncClient,
     repo: str,
@@ -177,13 +223,17 @@ async def _inline_includes(
     content: str,
     sha: str,
     included: dict[str, str] | None = None,
+    tried: set[str] | None = None,
 ) -> tuple[str, list[str]]:
     """(requirements text with its -r/-c files inlined, includes that could not be read).
-    `included`, when given, collects path -> text of every file read."""
+    `included`, when given, collects path -> text of every file read; `tried` every path asked for.
+    """
     auth = {**github.HEADERS, "Authorization": f"Bearer {token}"}
 
     async def read(target: str) -> str | None:
         url = f"{github.API}/repos/{repo}/contents/{quote(target)}"
+        if tried is not None:
+            tried.add(target)
         try:
             found = await github._file_at(client, url, auth, ref=sha)
         except github.TooLarge:
@@ -235,13 +285,17 @@ async def _import_at(
     if not claimed:
         return {"status": "unchanged", "sha": sha, "manifests": 0, "team_id": svc["team_id"]}
     ingested = 0
+    sources: set[str] = set()
+    collection, key = _sources_of(sid)
     try:
         bodies = []
         files = await read_files(client, repo, token, svc["root_path"], sha)
         for name, ecosystem, content in files:
             if ecosystem == "pypi" and name.lower().endswith(".txt"):
                 path = f"{svc['root_path'].strip('/')}/{name}".lstrip("/")
-                content, _ = await _inline_includes(client, repo, token, path, content, sha)
+                content, _ = await _inline_includes(
+                    client, repo, token, path, content, sha, tried=sources
+                )
                 if len(content) > github.MAX_FILE_CHARS:
                     raise _IncludeError(f"{path} with its includes is too large")
                 if missing := unread_requirements(content):
@@ -259,6 +313,16 @@ async def _import_at(
                 )
             except (ValueError, ValidationError):
                 log.warning("import_manifest_skipped", service=sid, file=name, sha=sha)
+                continue
+            if name.lower() == "yarn.lock":
+                members = await _workspace_manifests(
+                    client, repo, token, svc["root_path"], content, sha, sources
+                )
+                bodies += [
+                    IngestRequest(service_id=sid, ecosystem="npm", content=c, filename=n)
+                    for n, c in members
+                ]
+        await collection.update_one(key, {"$set": {"paths": sorted(sources)}}, upsert=True)
         if bodies:  # every readable manifest becomes ONE deployment (a lockfile beats its manifest)
             try:
                 await ingest_many(session, bodies, still_head)
@@ -290,6 +354,9 @@ async def _import_at(
                 {"s": sid, "h": sha},
             )
         if isinstance(e, _IncludeError):  # retrying the same commit cannot help
+            # a later push that only fixes the included file must import
+            add = {"$addToSet": {"paths": {"$each": sorted(sources)}}}
+            await collection.update_one(key, add, upsert=True)
             log.warning("import_failed", service=sid, sha=sha, error=str(e))
             return {"status": "failed", "error": str(e), "sha": sha, "team_id": svc["team_id"]}
         if isinstance(e, _StaleError):  # the newer commit has its own push delivery
@@ -349,7 +416,11 @@ async def _push(session: AsyncSession, payload: dict[str, Any]) -> list[dict[str
     await follow_rename(
         session, [s["service_id"] for s in matched], repo.get("id"), repo["html_url"]
     )
-    services = [s for s in matched if _touches(payload, s["root_path"])]
+    services = [
+        s
+        for s in matched
+        if _touches(payload, s["root_path"], await _read_sources(s["service_id"]))
+    ]
     results = []
     async with httpx.AsyncClient(timeout=15) as client:
         for svc in services:

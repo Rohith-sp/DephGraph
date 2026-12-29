@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import httpx
+import pytest
 import respx
 
 from app.services import github
@@ -144,3 +145,21 @@ async def test_poetry_lock_20_uses_sibling_pyproject():
     respx.get(f"{REPO}/contents/pyproject.toml", params={"ref": "mb"}).respond(404)
     deps, _ = await added()
     assert ("pypi", "django", "4.2.1") in deps and ("pypi", "black", "24.1.0") not in deps
+
+
+@pytest.mark.parametrize("block", [False, True])
+@respx.mock
+async def test_go_mod_replace_is_judged_by_its_effective_version(block):
+    base = "require (\n\ta/b v1.0.0\n\tc/d v1.0.0\n)\n"
+    lines = "a/b => a/b v1.2.5\nc/d => ../local\n"
+    head = base + (
+        f"replace (\n{lines})\n" if block else "".join(f"replace {x}\n" for x in lines.splitlines())
+    )
+    url = f"{REPO}/contents/go.mod?ref=h"
+    respx.get(FILES).respond(
+        200, json=[{"filename": "go.mod", "status": "modified", "contents_url": url}]
+    )
+    mock_pr()
+    respx.get(url).respond(200, text=head)
+    respx.get(f"{REPO}/contents/go.mod", params={"ref": "mb"}).respond(200, text=base)
+    assert await added() == ([("go", "a/b", "v1.2.5")], [])

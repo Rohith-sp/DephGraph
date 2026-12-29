@@ -16,6 +16,9 @@ permissions:
 jobs:
   cluster:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the report step only
     timeout-minutes: 60
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
@@ -58,3 +61,34 @@ jobs:
         if: steps.cfg.outputs.run == 'true'
         working-directory: apps/api
         run: python -m app.jobs.cluster
+      - name: Report to a GitHub issue
+        if: ${{ always() && github.event.repository.fork != true }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          STATUS: ${{ job.status }}
+        run: |
+          # Open (or comment on) one issue per failing job; close it when the job succeeds again.
+          report() { # job outcome [file with the API's error body]
+            export TITLE="Scheduled job failed: $1"
+            number=$(gh issue list --state open --limit 500 --json number,title \
+              --jq 'map(select(.title == env.TITLE))[0].number // empty')
+            if [ "$2" = "success" ]; then
+              if [ -n "$number" ]; then gh issue close "$number" --comment "Succeeded again: $RUN_URL"; fi
+            elif { [ "$2" = "failure" ] || [ "$2" = "cancelled" ]; } && [ "$EVENT" = "schedule" ]; then
+              text="Run: $RUN_URL"
+              if [ -n "${3:-}" ] && [ -s "$3" ]; then
+                # indented: shown verbatim, so nothing in it can mention people
+                text+=$'\n\nAPI response:\n\n'"$(head -c 500 "$3" | sed 's/^/    /')"
+              fi
+              if [ -n "$number" ]; then
+                gh issue comment "$number" --body "$text"
+              else
+                gh issue create --title "$TITLE" --body "$text"
+              fi
+            fi
+          }
+          report cluster "$STATUS"

@@ -20,6 +20,7 @@ from app.services import (
     alerts,
     cache,
     cluster_trigger,
+    job_health,
     maintainers,
     osv_fetcher,
     pr_gate_queue,
@@ -45,29 +46,30 @@ router = APIRouter(
 @router.post("/osv-sync", response_model=Envelope[SyncOut])
 async def osv_sync(session: DbSession) -> dict[str, object]:
     """Cron: re-query OSV for every package version in a latest production deployment."""
-    async with session.begin():
-        found = await rows(
-            session,
-            f"""
-            WITH {LATEST}
-            SELECT DISTINCT p.package_id, p.ecosystem, p.name, rt.version_string AS version
-            FROM latest l
-            JOIN resolves_to rt ON (rt.service_id, rt.deploy_seq) = (l.service_id, l.deploy_seq)
-            JOIN package p ON p.package_id = rt.package_id
-            """,
-        )
-    refs = [PkgRef(r["package_id"], r["ecosystem"], r["name"], r["version"]) for r in found]
-    hits, advisories = await osv_fetcher.fetch_advisories(refs) if refs else ({}, {})
-    await osv_fetcher.store_raw(advisories)  # raw layer first (best-effort on the cron path)
-    async with session.begin():
-        vulns = await osv_fetcher.upsert_advisories(session, refs, hits, advisories)
-    try:  # history is best-effort: a missing table must not roll back the day's advisories
+    async with job_health.tracked("osv-sync"):
         async with session.begin():
-            await risk_history.record(session)
-    except SQLAlchemyError as e:
-        log.warning("risk_snapshot_failed", error=str(e))
-    await cache.bump(catalog=True)
-    await alerts.run()
+            found = await rows(
+                session,
+                f"""
+                WITH {LATEST}
+                SELECT DISTINCT p.package_id, p.ecosystem, p.name, rt.version_string AS version
+                FROM latest l
+                JOIN resolves_to rt ON (rt.service_id, rt.deploy_seq) = (l.service_id, l.deploy_seq)
+                JOIN package p ON p.package_id = rt.package_id
+                """,
+            )
+        refs = [PkgRef(r["package_id"], r["ecosystem"], r["name"], r["version"]) for r in found]
+        hits, advisories = await osv_fetcher.fetch_advisories(refs) if refs else ({}, {})
+        await osv_fetcher.store_raw(advisories)  # raw layer first (best-effort on the cron path)
+        async with session.begin():
+            vulns = await osv_fetcher.upsert_advisories(session, refs, hits, advisories)
+        try:  # history is best-effort: a missing table must not roll back the day's advisories
+            async with session.begin():
+                await risk_history.record(session)
+        except SQLAlchemyError as e:
+            log.warning("risk_snapshot_failed", error=str(e))
+        await cache.bump(catalog=True)
+        await alerts.run()
     return ok({"packages_scanned": len(refs), "vulns_fetched": vulns})
 
 
@@ -122,19 +124,20 @@ async def maintainers_sync(session: DbSession) -> dict[str, object]:
     Feeds v_abandonment (migration 007). Go/maven/nuget are skipped (no keyless registry data).
     Registry calls run outside the transaction, bounded by maintainers.CONCURRENCY.
     """
-    async with session.begin():
-        found = await rows(
-            session,
-            "SELECT package_id, ecosystem, name FROM package WHERE ecosystem = ANY(:ecos) "
-            "ORDER BY registry_synced_at NULLS FIRST, package_id LIMIT :n",
-            ecos=list(maintainers.SUPPORTED),
-            n=settings.registry_sync_batch,
-        )
-    pkgs = [(r["package_id"], r["ecosystem"], r["name"]) for r in found]
-    fetched = await maintainers.fetch_all(pkgs) if pkgs else {}
-    async with session.begin():
-        upserted = await maintainers.upsert(session, fetched, [p[0] for p in pkgs])
-    await cache.bump(catalog=True)
+    async with job_health.tracked("maintainers-sync"):
+        async with session.begin():
+            found = await rows(
+                session,
+                "SELECT package_id, ecosystem, name FROM package WHERE ecosystem = ANY(:ecos) "
+                "ORDER BY registry_synced_at NULLS FIRST, package_id LIMIT :n",
+                ecos=list(maintainers.SUPPORTED),
+                n=settings.registry_sync_batch,
+            )
+        pkgs = [(r["package_id"], r["ecosystem"], r["name"]) for r in found]
+        fetched = await maintainers.fetch_all(pkgs) if pkgs else {}
+        async with session.begin():
+            upserted = await maintainers.upsert(session, fetched, [p[0] for p in pkgs])
+        await cache.bump(catalog=True)
     return ok(
         {
             "packages_scanned": len(pkgs),

@@ -2,11 +2,12 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { AlertSettings } from "@/components/settings/AlertSettings";
+import { JobStatus } from "@/components/settings/JobStatus";
 import { CreateTeam, InviteForm, MemberControls, RemoveInvite } from "@/components/settings/Forms";
 import { tab, tabRow } from "@/components/ui/tabs";
 import { api, authDisabled, getMe } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import type { AlertSettings as Alerts, TeamInvite, TeamMember } from "@/lib/types";
+import type { AlertSettings as Alerts, JobHealth, TeamInvite, TeamMember } from "@/lib/types";
 
 const roleName = (r: string) => r[0].toUpperCase() + r.slice(1);
 const row = "flex items-center gap-3 border-b border-line py-3 last:border-0";
@@ -30,6 +31,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const [me, { team_id }, h] = await Promise.all([getMe(), searchParams, headers()]);
   const team = me.teams.find((t) => t.team_id === Number(team_id)) ?? me.teams[0];
   const admin = team?.role === "admin";
+  // null when the API is older than this page (the two deploy separately) or the read fails
+  const jobRuns = api<JobHealth[]>("/stats/jobs").catch(() => null);
   const [members, invites, alerts] = team
     ? await Promise.all([
         api<TeamMember[]>(`/teams/${team.team_id}/members`),
@@ -137,6 +140,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             <dd className="min-w-0 text-right text-fg2">{authDisabled() ? "Off (dev mode, shared token)" : "GitHub or email, through Supabase"}</dd>
           </div>
         </dl>
+        <JobStatus runs={await jobRuns} />
       </Section>
     </>
   );
