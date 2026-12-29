@@ -53,7 +53,7 @@ pretty() { python3 -m json.tool 2>/dev/null || cat; }
 
 # ---- 0. Setup ------------------------------------------------------------------------------------
 part "0. Setup"
-run docker compose up -d --wait
+run docker compose up -d --build --wait
 run scripts/mysql.sh up
 run scripts/mysql.sh run er-diagram/schema.sql
 run scripts/mysql.sh run sql/seed.sql
@@ -91,8 +91,8 @@ partA() {
 # ---- B. The application (local stack) ------------------------------------------------------------
 partB() {
   part "B. The application, about 8 minutes"
-  say "B1 Dashboard ($WEB)" "Same 23-table design on PostgreSQL. Overview counts come from SQL views; checkout-web graph with blast radius (recursive closure + BFS, cached in Redis 24 h); Vulnerabilities (OSV, CVSS); Remediation for team Platform (greedy set cover); Clusters (SBERT, UMAP, HDBSCAN, c-TF-IDF)."
-  show "$WEB in the browser: Overview, Services > checkout-web, Vulnerabilities, Remediation > Platform, Clusters"
+  say "B1 Dashboard ($WEB)" "Same 23-table design on PostgreSQL. Overview counts come from SQL views; api-gateway graph with blast radius (recursive closure + BFS, cached in Redis 24 h); Vulnerabilities (OSV, CVSS); Remediation for team Platform (greedy set cover); Clusters (SBERT, UMAP, HDBSCAN, c-TF-IDF)."
+  show "$WEB in the browser: Overview, Services > api-gateway, Vulnerabilities, Remediation > Platform, Clusters"
 
   say "B2.1 Ingest a manifest" "Raw file goes to MongoDB first, advisories are stored raw, then one PostgreSQL transaction with an advisory lock writes packages, vulnerabilities, the deployment and its closure. Needs internet (live OSV.dev)."
   python3 -c "import json,sys;print(json.dumps({'service_id':1,'ecosystem':'pypi','filename':'requirements.txt','content':open(sys.argv[1]).read()}))" \
@@ -109,7 +109,7 @@ partB() {
   run docker exec dephgraph-postgres-1 psql -U dephgraph dephgraph -c \
     "SELECT service_id, deploy_seq, deployed_at FROM deployment WHERE service_id = 1 ORDER BY deploy_seq DESC LIMIT 2;"
 
-  say "B2.3 Runtime liveness" "Only flask and werkzeug ran; the other packages are now prunable (refresh api-gateway: Prunable list). Expect observes_written 8, live_packages 2."
+  say "B2.3 Runtime liveness" "Only flask and werkzeug ran; the other packages are now prunable (refresh api-gateway: Not seen running). Expect observes_written 8, live_packages 2."
   printf '%s$ curl -X POST %s/runtime/samples (flask, werkzeug)%s\n' "$d" "$API" "$r"
   curl -s -X POST -H "$H" -H 'Content-Type: application/json' "$API/runtime/samples" \
     -d '{"service_id":1,"complete":true,"samples":[{"name":"flask","version":"2.0.1","exec_count":120},{"name":"werkzeug","version":"2.0.1","exec_count":80}]}' | pretty

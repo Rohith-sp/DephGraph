@@ -60,6 +60,7 @@ A webhook is a message GitHub sends when something happens. The web app checks i
 - **Daily:** refresh maintainer data from the npm, PyPI and crates.io registries.
 - **Daily:** clustering groups packages that do similar jobs.
 - **About every 10 minutes:** retry webhooks that failed, then update alerts. GitHub may start scheduled runs late.
+- **Job monitoring:** **Settings** shows when each daily job last succeeded and warns if it failed; a failed scheduled run also opens a GitHub issue in the DephGraph repository.
 - **Alerts** (if a team turns them on): open a GitHub issue for a serious vulnerability, and close it once fixed.
 
 **How the gate decides** (default limits)
@@ -118,6 +119,7 @@ To do:
   - If you merged a fix PR, click **Revert** on it and merge the revert, so the old versions are back.
   - Delete the fix PR's branch (named `dephgraph/service-...`; GitHub shows **Delete branch** after merge or close). Close any alert issues.
   - The team stays (there is no delete button). Reuse it on the day.
+  - Removing a service also deletes its saved fix PR links. If you **keep** the services (alerts option), a merged fix PR stays saved as merged, even after a revert: step 7 then shows a **Merged for ...** link instead of **Open fix PR**. To get the button back, remove and re-add the service, or in rehearsals close the fix PR instead of merging it.
 - [ ] If you want to show alerts, turn them on (Lowest severity Critical) the day before, so the issues already exist. This needs the services added: keep them in your team, and skip steps 2 and 3 on the day.
 - [ ] Record a screen video of the full run, as a backup.
 - [ ] On the day, 5 minutes before: open <https://dephgraph-loki.vercel.app/overview>. The first page can take a few seconds while the server wakes up (a "cold start").
@@ -168,7 +170,7 @@ If a step fails: say one sentence about what it would show, read the error messa
 
 **7. Remediation**
 
-- **Do:** click **Remediation**, and pick your demo team if a team choice is shown. Show the numbered upgrades. On a step that has it, click **Open fix PR in dephgraph-demo-shop/api**, then **View pull request for dephgraph-demo-shop/api**.
+- **Do:** click **Remediation**, and pick your demo team if a team choice is shown. Show the numbered upgrades. The first step is usually for `web`, so go to a step that has **Open fix PR in dephgraph-demo-shop/api** (not **Fix all in ...**, which upgrades every package it can in one PR), click it, then **View pull request for dephgraph-demo-shop/api**.
 - **Say:** "Each step picks the upgrade that clears the most findings still open. DephGraph can write the change for us."
 - **They see:** a real PR on GitHub that raises a version in `api/requirements.txt`.
 - **Say also:** "For `web` the PR changes `package.json` only. The lockfile must be rebuilt with `npm install`, which DephGraph does not run. Until then `web` numbers stay the same." So fix `api` in this demo.
@@ -248,7 +250,7 @@ from the repo root. Expected outputs are shapes, not fixed numbers: counts depen
 
 ```bash
 git pull
-docker compose up -d                       # wait until api and web are "healthy": docker compose ps
+docker compose up -d --build --wait        # --build: otherwise an old web image is reused
 scripts/mysql.sh up                        # course MySQL 8.4
 scripts/mysql.sh run er-diagram/schema.sql && scripts/mysql.sh run sql/seed.sql   # reset course DB
 ```
@@ -275,7 +277,22 @@ T=$(docker exec dephgraph-web-1 cat /shared/dev_token)   # local dev token minte
 H="Authorization: Bearer $T"
 ```
 
-Dry-run every step once, then reset the course DB again (the two `scripts/mysql.sh run` lines).
+Dry-run every step once, then reset with "Between runs" below.
+
+### Between runs (local, about 10 seconds)
+
+Run after every rehearsal, with the stack and MySQL up. It deletes and reloads all local demo data.
+Never point these at production.
+
+```bash
+scripts/mysql.sh run er-diagram/schema.sql && scripts/mysql.sh run sql/seed.sql       # course DB (MySQL)
+docker compose run --rm init python ../../scripts/seed_db.py                          # stack PostgreSQL
+docker compose run --rm init python ../../scripts/seed_demo_extra.py                  # extra demo data
+docker exec dephgraph-mongo-1 mongosh dephgraph --quiet --eval 'db.raw_manifests.deleteMany({})'
+docker exec dephgraph-redis-1 redis-cli flushdb                                       # cached answers
+```
+
+This restores the two seeded clusters. If you had run the `cluster` job (first-time step), run it again.
 
 ### A. Database design and SQL (MySQL), about 7 minutes
 
@@ -286,9 +303,9 @@ Dry-run every step once, then reset the course DB again (the two `scripts/mysql.
 | A3 | `normalization/README.md`, flat SCAN_REPORT → BCNF | minimal cover; both methods end at the same tables | — |
 | A4 | `scripts/mysql.sh run --force sql/constraint_demos.sql` | each constraint rejects bad data; cascade / set null | `DONE with 10 error(s)`: 1452, 1048, 1062, 3819, 1451; D2 removes 11 rows |
 | A5 | `scripts/mysql.sh run sql/queries.sql`, open `logs/queries.log`, Q1b and Q6 | recursive CTE = transitive closure; division with double NOT EXISTS | Q1: payments-svc reaches log4j-core 2.14.1 at level 1; each query prints its expected result first |
-| A6 | `scripts/tx_two_sessions.sh deadlock`, then `cat logs/tx_deadlock.log` | opposite lock order → wait-for cycle → InnoDB rolls one back | `ERROR 1213 (40001): Deadlock found…`, `data restored: yes` |
+| A6 | `bash scripts/tx_two_sessions.sh deadlock`, then `cat logs/tx_deadlock.log` | opposite lock order → wait-for cycle → InnoDB rolls one back | `ERROR 1213 (40001): Deadlock found…`, `data restored: yes` |
 
-Optional: `scripts/tx_two_sessions.sh lostupdate` (plain SELECT loses an update, FOR UPDATE does not).
+Optional: `bash scripts/tx_two_sessions.sh lostupdate` (plain SELECT loses an update, FOR UPDATE does not).
 
 ### B. The application, about 8 minutes
 
@@ -330,22 +347,24 @@ Optional: `scripts/tx_two_sessions.sh lostupdate` (plain SELECT loses an update,
      -d '{"service_id":1,"complete":true,"samples":[{"name":"flask","version":"2.0.1","exec_count":120},{"name":"werkzeug","version":"2.0.1","exec_count":80}]}'
    ```
    Expected: `observes_written` 8, `live_packages` 2. Say: packages that never ran are now prunable
-   (refresh api-gateway in the dashboard: Prunable list).
+   (refresh api-gateway in the dashboard: **Not seen running** list).
 
 4. **PR gate with the LLM stage (Groq).**
 
    ```bash
+   export GROQ_API_KEY=$(sed -n 's/^GROQ_API_KEY=//p' .env.local | tr -d '"')
    docker run --rm --network dephgraph_default -v "$PWD:/srv/dephgraph:z" -w /srv/dephgraph \
-     --env-file ~/.config/dephgraph/groq.env \
+     -e GROQ_API_KEY \
      -e DATABASE_URL=postgresql+asyncpg://dephgraph:dephgraph@postgres:5432/dephgraph \
      -e MONGO_URI=mongodb://mongo:27017 -e REDIS_URL=redis://redis:6379/0 \
      dephgraph-api python scripts/pr_gate_dry_run.py --service 1 \
        --dep pypi:httpx:0.27.0 --dep pypi:werkzeug:2.0.1 --dep npm:lodash:4.17.15
    ```
-   Expected: httpx ADVISORY (does the same job as requests/flask), werkzeug ADVISORY (CVEs and abandonment
-   55), lodash PASS. With the Groq key, ADVISORY rows with CVEs, copyleft or abandonment also get an LLM reason. httpx stays without one. Say:
-   stage 1 = fast exit, stage 2 = SQL rule table (CVSS, copyleft, abandonment, redundancy), stage 3 =
-   LLM may only escalate, never relax.
+   Expected: httpx ADVISORY, `same job as requests (cluster 'HTTP client')`; werkzeug ADVISORY,
+   abandonment and CVEs (CVSS 7 to 9); lodash ADVISORY or BLOCK, from its CVEs and abandonment score.
+   Scores follow live OSV and registry data, so a verdict can move (abandonment 80 or more is a
+   BLOCK). With the Groq key, ADVISORY rows also get an LLM reason. Say: stage 1 = fast exit, stage 2 = SQL rule table (CVSS, copyleft, abandonment,
+   redundancy), stage 3 = LLM may only escalate, never relax.
 
 ### C. The live deployment, about 1 minute
 
@@ -357,7 +376,7 @@ curl -s -w '  %{http_code} %{time_total}s\n' https://dephgraph-loki-api.vercel.a
 curl -s -o /dev/null -w '%{http_code}\n' https://dephgraph-loki-api.vercel.app/me
 ```
 
-Expected: `{"status":"ok"}  200` in well under a second, then `401` (no token, so the API refuses).
+Expected: `{"data":{"status":"ok"},"error":null}  200` in well under a second, then `401` (no token, so the API refuses).
 Then open https://dephgraph-loki.vercel.app in the browser: the login page, with GitHub sign-in.
 Say: two Vercel projects from one monorepo (web and API), invite-only access, schedules and clustering
 run in GitHub Actions. The product walkthrough is the live script above; part B shows the internals on the local stack.

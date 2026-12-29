@@ -15,6 +15,8 @@ from sqlalchemy import text
 from app.config import settings
 from app.database import SessionLocal, get_mongo, get_redis
 from app.services import cache, github, pr_gate_engine
+from app.services.manifest_parser import ParsedPackage
+from app.services.packages import upsert_packages
 from app.services.pr_gate_engine import stage2
 from app.services.queries import normalize_repo_url
 
@@ -527,6 +529,30 @@ async def test_redundancy_advisory_survives_stage1(reseed):
     assert d.facts["redundancy"][0]["package"] == "rreq"
     assert (d2.verdict, d2.stage_reached) == ("ADVISORY", 2)
     assert (d3.verdict, d3.stage_reached) == ("PASS", 1)
+
+
+async def test_new_version_inherits_package_cluster(reseed):
+    await mkcluster_pkgs({"web / http / client": ["ihttp", "ireq"]}, deployed=[])
+    async with SessionLocal() as s, s.begin():
+        refs, new = await upsert_packages(s, "pypi", [ParsedPackage("ireq", "2.0.0")])
+        cids = (
+            await s.execute(
+                text("SELECT cluster_id FROM package_version WHERE package_id = :p"),
+                {"p": refs[0].package_id},
+            )
+        ).scalars()
+        cids = cids.all()
+        assert new == 1 and len(cids) == 2 and cids[0] is not None and cids[0] == cids[1]
+        # the service uses only the freshly ingested version
+        await s.execute(
+            text(
+                "INSERT INTO resolves_to (service_id, deploy_seq, package_id, version_string, "
+                "depth, is_direct) VALUES (1, 3, :p, '2.0.0', 0, TRUE)"
+            ),
+            {"p": refs[0].package_id},
+        )
+        d = await pr_gate_engine.evaluate(s, "pypi", "ihttp", "1.0.0", service_id=1)
+    assert d.reasoning == "same job as ireq (cluster 'web / http / client')"
 
 
 async def test_redundancy_no_signal_cases(reseed):

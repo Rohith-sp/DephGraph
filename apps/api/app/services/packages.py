@@ -1,5 +1,6 @@
 """Package + package_version row upserts shared by ingest and the PR gate."""
 
+from sqlalchemy import text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,7 @@ async def upsert_packages(
         for pid, v in sorted({(r.package_id, r.version) for r in refs})
     ]
     inserted = 0
+    grown: set[int] = set()  # packages that gained a version
     for chunk in chunks(versions):
         ins = (
             insert(PackageVersion)
@@ -34,5 +36,21 @@ async def upsert_packages(
             .on_conflict_do_nothing()
             .returning(PackageVersion.package_id)
         )
-        inserted += len((await session.execute(ins)).all())
+        new = (await session.execute(ins)).scalars().all()
+        inserted += len(new)
+        grown.update(new)
+    if grown:
+        # clusters are per package: a new version takes its siblings' cluster now, not at the next
+        # clustering run. KEY SHARE skips a cluster the run is deleting instead of failing the FK.
+        await session.execute(
+            text(
+                "UPDATE package_version n SET cluster_id = s.cluster_id FROM ("
+                "  SELECT v.package_id, v.cluster_id FROM package_version v "
+                "  JOIN semantic_cluster c ON c.cluster_id = v.cluster_id "
+                "  WHERE v.package_id = ANY(:ids) FOR KEY SHARE OF c) s "
+                "WHERE n.package_id = s.package_id AND n.package_id = ANY(:ids) "
+                "AND n.cluster_id IS NULL"
+            ),
+            {"ids": sorted(grown)},
+        )
     return refs, inserted
