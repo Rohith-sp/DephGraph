@@ -52,6 +52,61 @@ Notation: **bold** = primary key column, *italic* = foreign key column, ***bold 
 | maintainer_email | multivalued attribute (maintainer.email) | ***maintainer_id***, **email** | (maintainer_id, email) | maintainer_id → maintainer(maintainer_id), CASCADE | none besides PK |
 | observes | ternary relationship | ***service_id***, ***deploy_seq***, ***package_id***, ***version_string***, ***scan_id***, exec_count, first_seen, last_seen, is_live | (service_id, deploy_seq, package_id, version_string, scan_id) | (service_id, deploy_seq) → deployment(service_id, deploy_seq), CASCADE; (package_id, version_string) → package_version(package_id, version_string), CASCADE; scan_id → scan_run(scan_id), CASCADE | none besides PK |
 
+## b2. What each relation is for
+
+**Organisation**
+
+| Relation | What it stores and why it exists |
+|---|---|
+| team | A group of people who own services. Everything is scoped to a team, so people only see their own team's data. `contact` is a composite attribute, split into `contact_email` and `contact_slack`. |
+| service | One deployable application (for example payments-svc), owned by one team, with its repository and how critical it is. It is the unit whose dependencies are tracked. |
+| deployment | One release of a service, numbered per service (`deploy_seq` 1, 2, 3…), with its environment and whether it is the active one. It is weak, because "deployment 3" only means something inside its service. It keeps history: a new import adds a deployment instead of overwriting the old one. |
+
+**Package catalogue** (shared by all services)
+
+| Relation | What it stores and why it exists |
+|---|---|
+| package | A library by name and ecosystem (for example lodash on npm, requests on PyPI), stored once no matter how many services use it. |
+| package_version | One published version of a package (lodash 4.17.15), with its licence and checksum. It is weak, because a version number means nothing without its package. Vulnerabilities and dependencies attach to versions, not packages, because a flaw exists in some versions only. |
+| package_alias | Other names of a package (Pillow is imported as `PIL`, PyYAML as `yaml`). It is the multivalued attribute `alias`, so it gets its own table (1NF). It is used to match import names seen at runtime back to packages. |
+| license | A software licence (MIT, GPL-3.0…) with whether it is copyleft or permissive. The PR gate uses it to flag copyleft licences. |
+| maintainer | A person or account that publishes packages, with when they were last active. It feeds the abandonment risk: a package nobody has touched in years is risky. |
+| maintainer_email | A maintainer's email addresses (multivalued attribute `email`, so its own table). |
+| maintained_by | Which maintainers maintain which packages, with their role (M:N: a package has several maintainers, a maintainer has several packages). |
+| depends_on | Which package version needs which other package version (recursive M:N on package_version). It is the dependency graph. Walking it finds transitive dependencies and answers "who is affected if this version is vulnerable". A CHECK stops a version depending on itself. |
+| semantic_cluster | A group of packages that do the same job (for example "HTTP client": requests, httpx, axios), found by the clustering job from package descriptions. It is used to spot a service carrying two packages for one job. |
+
+**What each deployment contains and runs**
+
+| Relation | What it stores and why it exists |
+|---|---|
+| resolves_to | The exact package versions a deployment shipped, with their depth (0 = listed directly, 1+ = pulled in by another package). It is the stored transitive closure for that deployment, so "which services ship lodash 4.17.15" is one join instead of a graph walk. |
+| scan_run | One run of a runtime collector (which tool, when it started and ended). |
+| observes | Ternary: in this deployment, during this scan, this package version ran this many times (`exec_count`); `is_live` is derived from it. It answers "which dependencies never run and can be deleted". It must be ternary: the same version can run in one deployment and not in another, and each scan is a separate observation. |
+
+**Vulnerabilities**
+
+| Relation | What it stores and why it exists |
+|---|---|
+| vulnerability | One published advisory (OSV id, summary, severity, CVSS score, date). |
+| affects | Which package versions an advisory hits, and the version that fixes it (`fixed_in`). Joined with resolves_to, it gives every service exposed to every vulnerability. |
+| waived_for | A risk a team has accepted for one service, with the reason, who approved it and when it expires. Waived vulnerabilities drop out of the counts until the waiver expires. |
+
+**Remediation**
+
+| Relation | What it stores and why it exists |
+|---|---|
+| remediation_plan | A saved fix plan for a team, with its status. |
+| remediation_action | One numbered step of a plan (upgrade X to version Y), with its type and estimated effort. It is weak, because step numbers only mean something inside their plan. |
+| resolves | Which vulnerabilities each step fixes (M:N: one upgrade fixes several advisories, one advisory can be fixed by different steps). It shows a plan's coverage. |
+
+**PR gate**
+
+| Relation | What it stores and why it exists |
+|---|---|
+| pr_review | One pull request checked by the gate: title, author, dates, and which stage of the gate it stopped at. It is weak, because PR numbers are per repository. |
+| pr_risk_verdict | The verdict for each new dependency a PR adds (PASS, ADVISORY or BLOCK), with the reason and the evidence the gate saw (CVE count, abandonment score). It is weak, because the dependency name only identifies a verdict inside its PR. |
+
 ## c. Relational schema notation
 
 **Bold** = primary key, *italic* = foreign key.
@@ -124,6 +179,22 @@ No migration drops or renames a table or column. Access column:
 - **private**: RLS on, no policy. Only the API can read it.
 
 The API connects as the table owner, bypasses RLS and does all writes.
+
+Tables that share a name with a course relation have the same purpose (see b2). The 11 product-only tables:
+
+| Table | What it is for |
+|---|---|
+| deployment_edge | The dependency edges of one deployment, read from its lockfile. A lockfile pins versions for that project only, so its edges stay with that deployment instead of going into the global `depends_on`, where other projects would inherit them. |
+| team_member | Who belongs to which team, with their role (admin or member). Decides what each signed-in user can see and change. |
+| team_invite | Pending invitations by email, valid 7 days. Claimed into team_member when the invited person signs in with that confirmed email. |
+| service_token | Credentials for runtime collectors to send liveness data. Only the SHA-256 hash of the token is stored. |
+| fix_pull_request | Fix PRs DephGraph opened (service, package, target version, PR URL and state). The plan can then show "View pull request" or "Merged", and Fix all skips packages already in an open PR. |
+| pr_gate_delivery | Every accepted pull-request webhook, stored before it is reviewed, keyed by GitHub's delivery id. A redelivery is a no-op, and a failed review is retried by a scheduled job. |
+| alert_issue | One GitHub issue per (service, vulnerability), so a vulnerability that stays exposed is announced once, and the issue is closed when it is fixed. |
+| alert_skip | Repositories the App cannot write to right now (not installed, no permission), retried later so they do not block alerts for the others. |
+| service_import | One row per (service, commit) being imported. It works as a claim, so the same commit is not imported twice at once. |
+| risk_snapshot | Open findings per team per day, written by the daily vulnerability sync. Feeds the "Open findings over time" chart; past days cannot be recomputed later, because waivers and new deployments change what is open now. |
+| job_run | When each scheduled job last started, succeeded or failed, and its last error. Shown in Settings, so a silent outage is noticed. |
 
 ### Catalogue
 
