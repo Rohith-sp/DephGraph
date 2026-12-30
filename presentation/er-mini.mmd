@@ -1,0 +1,44 @@
+---
+title: "DephGraph core ER (Chen, simplified)"
+config:
+  theme: neutral
+---
+flowchart LR
+    classDef ent  fill:#DAE8FC,stroke:#1F4E79,stroke-width:2px,color:#1F4E79,font-weight:bold
+    classDef weak fill:#DAE8FC,stroke:#1F4E79,stroke-width:4px,color:#1F4E79,font-weight:bold
+    classDef rel  fill:#D5E8D4,stroke:#2D6A2E,stroke-width:2px,color:#1E4620,font-weight:bold
+    classDef idn  fill:#D5E8D4,stroke:#2D6A2E,stroke-width:5px,color:#1E4620,font-weight:bold
+    classDef att  fill:#FFF2CC,stroke:#9A7D0A,stroke-width:1.5px,color:#7F6000
+
+    TEAM[TEAM]:::ent
+    SERVICE[SERVICE]:::ent
+    DEPLOYMENT[[DEPLOYMENT]]:::weak
+    PV[[PACKAGE_VERSION]]:::weak
+    PACKAGE[PACKAGE]:::ent
+    VULN[VULNERABILITY]:::ent
+
+    T_a(["<u>team_id</u>"]):::att --- TEAM
+    S_a(["<u>service_id</u>"]):::att --- SERVICE
+    D_a(["<u>deploy_seq</u><br/>(partial key)"]):::att --- DEPLOYMENT
+    P_a(["<u>package_id</u>"]):::att --- PACKAGE
+    PV_a(["<u>version_string</u><br/>(partial key)"]):::att --- PV
+    V_a(["<u>vuln_id</u>"]):::att --- VULN
+
+    R1{OWNS}:::rel
+    TEAM ---|"1"| R1
+    R1 ===|"N"| SERVICE
+    R2{DEPLOYED_AS}:::idn
+    SERVICE ---|"1"| R2
+    R2 ===|"N"| DEPLOYMENT
+    R3{RESOLVES_TO}:::rel
+    DEPLOYMENT ---|"M"| R3
+    R3 ---|"N"| PV
+    R4{HAS_VERSION}:::idn
+    PACKAGE ---|"1"| R4
+    R4 ===|"N"| PV
+    R5{DEPENDS_ON}:::rel
+    PV ---|"M"| R5
+    R5 ---|"N"| PV
+    R6{AFFECTS}:::rel
+    VULN ---|"M"| R6
+    R6 ---|"N"| PV
