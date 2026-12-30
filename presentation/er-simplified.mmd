@@ -1,0 +1,132 @@
+---
+title: "DephGraph course ER (Chen): 14 entities, 16 relationships"
+config:
+  layout: elk
+  theme: neutral
+  themeCSS: ".flowchart-link{stroke:#444 !important} .edgeLabel,.edgeLabel p,.edgeLabel span{font-size:22px !important;font-weight:700;color:#111 !important}"
+  themeVariables:
+    fontSize: 22px
+---
+flowchart LR
+%% Simplified from er-diagram/er_chen.mmd: key, multivalued and derived attributes only.
+%% Thick edge = total participation. Weak entity = double-sided box, thick border.
+    classDef ent  fill:#DAE8FC,stroke:#1F4E79,stroke-width:2px,color:#1F4E79,font-weight:bold
+    classDef weak fill:#DAE8FC,stroke:#1F4E79,stroke-width:4px,color:#1F4E79,font-weight:bold
+    classDef rel  fill:#D5E8D4,stroke:#2D6A2E,stroke-width:2px,color:#1E4620,font-weight:bold
+    classDef idn  fill:#D5E8D4,stroke:#2D6A2E,stroke-width:5px,color:#1E4620,font-weight:bold
+    classDef att  fill:#FFF2CC,stroke:#9A7D0A,stroke-width:1.5px,color:#7F6000
+    classDef mv   fill:#FFF2CC,stroke:#9A7D0A,stroke-width:4px,color:#7F6000
+    classDef der  fill:#FFF2CC,stroke:#9A7D0A,stroke-width:1.5px,stroke-dasharray:5 4,color:#7F6000
+
+    TEAM[TEAM]:::ent
+    SERVICE[SERVICE]:::ent
+    DEPLOYMENT[[DEPLOYMENT]]:::weak
+    SCANRUN[SCAN_RUN]:::ent
+    REMEDIATIONPLAN[REMEDIATION_PLAN]:::ent
+    PRREVIEW[[PR_REVIEW]]:::weak
+    PACKAGEVERSION[[PACKAGE_VERSION]]:::weak
+    PACKAGE[PACKAGE]:::ent
+    MAINTAINER[MAINTAINER]:::ent
+    REMEDIATIONACTION[[REMEDIATION_ACTION]]:::weak
+    PRRISKVERDICT[[PR_RISK_VERDICT]]:::weak
+    VULNERABILITY[VULNERABILITY]:::ent
+    LICENSE[LICENSE]:::ent
+    SEMANTICCLUSTER[SEMANTIC_CLUSTER]:::ent
+
+    R0{OWNS}:::rel
+    TEAM ---|"1"| R0
+    R0 ===|"N"| SERVICE
+    R1{DEPLOYED_AS}:::idn
+    SERVICE ---|"1"| R1
+    R1 ===|"N"| DEPLOYMENT
+    R2{RAISED_BY}:::rel
+    TEAM ---|"1"| R2
+    R2 ===|"N"| REMEDIATIONPLAN
+    R3{TARGETS}:::idn
+    SERVICE ---|"1"| R3
+    R3 ===|"N"| PRREVIEW
+    R4{RESOLVES_TO}:::rel
+    DEPLOYMENT ---|"M"| R4
+    R4 ---|"N"| PACKAGEVERSION
+    R5{HAS_VERSION}:::idn
+    PACKAGE ---|"1"| R5
+    R5 ===|"N"| PACKAGEVERSION
+    R6{MAINTAINED_BY}:::rel
+    PACKAGE ---|"M"| R6
+    R6 ---|"N"| MAINTAINER
+    R7{CONTAINS}:::idn
+    REMEDIATIONPLAN ---|"1"| R7
+    R7 ===|"N"| REMEDIATIONACTION
+    R8{PRODUCED_FOR}:::idn
+    PRREVIEW ---|"1"| R8
+    R8 ===|"N"| PRRISKVERDICT
+    R9{AFFECTS}:::rel
+    PACKAGEVERSION ---|"M"| R9
+    R9 ---|"N"| VULNERABILITY
+    R10{LICENSED_UNDER}:::rel
+    PACKAGEVERSION ---|"N"| R10
+    R10 ---|"1"| LICENSE
+    R11{GROUPED_INTO}:::rel
+    PACKAGE ---|"N"| R11
+    R11 ---|"1"| SEMANTICCLUSTER
+    R12{RESOLVES}:::rel
+    REMEDIATIONACTION ---|"M"| R12
+    R12 ---|"N"| VULNERABILITY
+    R13{WAIVED_FOR}:::rel
+    VULNERABILITY ---|"M"| R13
+    R13 ---|"N"| SERVICE
+    RDEP{DEPENDS_ON}:::rel
+    PACKAGEVERSION ---|"M dependent"| RDEP
+    RDEP ---|"N dependency"| PACKAGEVERSION
+    ROBS{OBSERVES}:::rel
+    DEPLOYMENT ---|"M"| ROBS
+    SCANRUN ---|"P"| ROBS
+    ROBS ---|"N"| PACKAGEVERSION
+
+    TEAM_a0(["<u>team_id</u>"]):::att
+    TEAM --- TEAM_a0
+    SERVICE_a0(["<u>service_id</u>"]):::att
+    SERVICE --- SERVICE_a0
+    PACKAGE_a0(["<u>package_id</u>"]):::att
+    PACKAGE --- PACKAGE_a0
+    MAINTAINER_a0(["<u>maintainer_id</u>"]):::att
+    MAINTAINER --- MAINTAINER_a0
+    LICENSE_a0(["<u>license_id</u>"]):::att
+    LICENSE --- LICENSE_a0
+    SEMANTICCLUSTER_a0(["<u>cluster_id</u>"]):::att
+    SEMANTICCLUSTER --- SEMANTICCLUSTER_a0
+    SCANRUN_a0(["<u>scan_id</u>"]):::att
+    SCANRUN --- SCANRUN_a0
+    VULNERABILITY_a0(["<u>vuln_id</u>"]):::att
+    VULNERABILITY --- VULNERABILITY_a0
+    REMEDIATIONPLAN_a0(["<u>plan_id</u>"]):::att
+    REMEDIATIONPLAN --- REMEDIATIONPLAN_a0
+    DEPLOYMENT_a0(["<u>deploy_seq</u><br/>(partial key)"]):::att
+    DEPLOYMENT --- DEPLOYMENT_a0
+    PACKAGEVERSION_a0(["<u>version_string</u><br/>(partial key)"]):::att
+    PACKAGEVERSION --- PACKAGEVERSION_a0
+    REMEDIATIONACTION_a0(["<u>action_seq</u><br/>(partial key)"]):::att
+    REMEDIATIONACTION --- REMEDIATIONACTION_a0
+    PRREVIEW_a0(["<u>pr_number</u><br/>(partial key)"]):::att
+    PRREVIEW --- PRREVIEW_a0
+    PRRISKVERDICT_a0(["<u>dep_name</u><br/>(partial key)"]):::att
+    PRRISKVERDICT --- PRRISKVERDICT_a0
+    PACKAGE_a1(["alias"]):::mv
+    PACKAGE --- PACKAGE_a1
+    MAINTAINER_a1(["email"]):::mv
+    MAINTAINER --- MAINTAINER_a1
+    SERVICE_a1(["exposure_score"]):::der
+    SERVICE --- SERVICE_a1
+    PACKAGE_a2(["abandonment_score"]):::der
+    PACKAGE --- PACKAGE_a2
+    SEMANTICCLUSTER_a1(["member_count"]):::der
+    SEMANTICCLUSTER --- SEMANTICCLUSTER_a1
+    ROBS_a0(["is_live"]):::der
+    ROBS --- ROBS_a0
+
+    subgraph LEGEND["Legend"]
+        L1[Entity]:::ent ~~~ L2[[Weak entity]]:::weak
+        L3{Relationship}:::rel ~~~ L4{Identifying}:::idn
+        L5(["<u>key</u>"]):::att ~~~ L6(["multivalued"]):::mv
+        L7(["derived"]):::der ~~~ L8["Thick line = total participation"]
+    end
