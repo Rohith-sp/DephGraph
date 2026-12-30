@@ -162,6 +162,7 @@ async def add_fix_prs(session: AsyncSession, team_id: int, steps: list[dict[str,
     saved = await fix_pr.saved_prs(session, team_id)
     if saved is None:
         return False
+    saved = [p for p in saved if p["state"] != "OUTDATED"]  # the plan offers a new one instead
     by_key = {(p["service_id"], p["package_id"], p["to_version"]): p for p in saved}
     opened = {(p["service_id"], p["package_id"]): p for p in saved if p["state"] == "OPEN"}
     for s in steps:

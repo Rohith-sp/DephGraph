@@ -119,7 +119,7 @@ To do:
   - If you merged a fix PR, click **Revert** on it and merge the revert, so the old versions are back.
   - Delete the fix PR's branch (named `dephgraph/service-...`; GitHub shows **Delete branch** after merge or close). Close any alert issues.
   - The team stays (there is no delete button). Reuse it on the day.
-  - Removing a service also deletes its saved fix PR links. If you **keep** the services (alerts option), a merged fix PR stays saved as merged, even after a revert: step 7 then shows a **Merged for ...** link instead of **Open fix PR**. To get the button back, remove and re-add the service, or in rehearsals close the fix PR instead of merging it.
+  - Removing a service also deletes its saved fix PR links. If you **keep** the services (alerts option), nothing more is needed: once the old version is imported again after a merge, step 7 shows **Open fix PR** again.
 - [ ] If you want to show alerts, turn them on (Lowest severity Critical) the day before, so the issues already exist. This needs the services added: keep them in your team, and skip steps 2 and 3 on the day.
 - [ ] Record a screen video of the full run, as a backup.
 - [ ] On the day, 5 minutes before: open <https://dephgraph-loki.vercel.app/overview>. The first page can take a few seconds while the server wakes up (a "cold start").

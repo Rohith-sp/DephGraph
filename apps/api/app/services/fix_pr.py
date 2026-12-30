@@ -164,13 +164,19 @@ def _body(
 
 async def saved_prs(session: AsyncSession, team_id: int) -> Rows | None:
     """The team's saved fix pull requests; None when the table is not there yet (API deployed before
-    migration 021). The savepoint keeps the caller's transaction usable."""
+    migration 021). The savepoint keeps the caller's transaction usable.
+
+    A merged one is OUTDATED once the service was deployed again after the merge: a finding that is
+    still open then came back later, and needs a new pull request."""
     try:
         async with session.begin_nested():
             return await rows(
                 session,
                 "SELECT f.service_id, f.package_id, f.to_version, f.branch, f.pr_number, f.url, "
-                "f.state FROM fix_pull_request f JOIN service s ON s.service_id = f.service_id "
+                "CASE WHEN f.state = 'MERGED' AND EXISTS (SELECT 1 FROM deployment d "
+                "WHERE d.service_id = f.service_id AND d.environment = 'production' "
+                "AND d.deployed_at > f.closed_at) THEN 'OUTDATED' ELSE f.state END AS state "
+                "FROM fix_pull_request f JOIN service s ON s.service_id = f.service_id "
                 "WHERE s.team_id = :t",
                 t=team_id,
             )
@@ -182,8 +188,8 @@ async def saved_prs(session: AsyncSession, team_id: int) -> Rows | None:
 
 
 def _closed_branches(saved: Rows) -> set[str]:
-    """Branches of ours whose saved pull requests were all closed without a merge."""
-    live = {p["branch"] for p in saved if p["state"] != "CLOSED"}
+    """Branches of ours whose saved pull requests are all over: closed without a merge, or outdated."""
+    live = {p["branch"] for p in saved if p["state"] in ("OPEN", "MERGED")}
     return {p["branch"] for p in saved if p["branch"].startswith(BRANCH_PREFIX)} - live
 
 
@@ -603,14 +609,14 @@ async def _open(
     )
 
     async def left_over() -> bool:
-        """Whether the branch is still exactly what a closed, unmerged pull request left: commits
+        """Whether the branch is still exactly what a closed or merged pull request left: commits
         pushed to it since then are someone's work and are never deleted."""
         if branch not in closed:
             return False
         params = {"head": head_ref, "state": "closed"}
         prs = (await call("GET", "/pulls", params=params)).json()
         tip = (await call("GET", f"/git/ref/heads/{branch}")).json()["object"]["sha"]
-        return any(p["head"]["sha"] == tip for p in prs) and not any(p["merged_at"] for p in prs)
+        return any(p["head"]["sha"] == tip for p in prs)
 
     new_ref = {"ref": f"refs/heads/{branch}", "sha": head}
     try:

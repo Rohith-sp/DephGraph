@@ -597,6 +597,10 @@ async def test_plan_shows_the_saved_pull_request_and_the_webhook_updates_it(
     await deliver("closed", "2030-01-01T00:00:04Z", merged=True, name="acme/store")  # renamed
     await deliver("reopened", "2030-01-01T00:00:05Z")  # a merge is final
     assert await shown() == ("https://github.com/acme/store/pull/7", "MERGED")
+    # deployed again since the merge and still vulnerable: the old version came back
+    await sql("UPDATE fix_pull_request SET closed_at = '2000-01-01'")
+    await cache.bump(catalog=True)
+    assert await shown() == (None, None)
 
 
 # ---- fix all ------------------------------------------------------------------------------
@@ -694,6 +698,10 @@ async def test_fix_all_leaves_out_what_already_has_a_pull_request(
         "url": "https://github.com/pr/1",
     }
 
+    if state == "MERGED":  # and the service was deployed with the old version since
+        await sql("UPDATE fix_pull_request SET closed_at = '2000-01-01'")
+        assert first["package"] in [p["package"] for p in (await fix_all(3))["packages"]]
+
 
 @pytest.fixture
 async def no_fix_table(target):
@@ -730,7 +738,13 @@ async def test_plan_and_fix_pr_work_without_the_table(
 
 @pytest.mark.parametrize(
     ("state", "tip", "status"),
-    [("CLOSED", "old", 201), ("CLOSED", "pushed-since", 409), ("MERGED", "old", 409)],
+    [
+        ("CLOSED", "old", 201),
+        ("CLOSED", "pushed-since", 409),
+        ("MERGED", "old", 409),
+        ("OUTDATED", "old", 201),
+        ("OUTDATED", "pushed-since", 409),
+    ],
 )
 async def test_branch_left_by_a_closed_pull_request_is_replaced(
     client, auth, monkeypatch, target, state, tip, status
@@ -746,12 +760,16 @@ async def test_branch_left_by_a_closed_pull_request_is_replaced(
         p=step["package_id"],
         v=step["to_version"],
         b=branch,
-        st=state,
+        st="MERGED" if state == "OUTDATED" else state,
     )
+    merged_at = None
+    if state == "OUTDATED":  # merged, then deployed again with the old version
+        merged_at = "2000-01-01T00:00:00Z"
+        await sql("UPDATE fix_pull_request SET closed_at = '2000-01-01'")
     with respx.mock(assert_all_called=False) as gh:
         github_repo(gh, f"{step['package']}==0.0.1\n", pulls=False)
         gh.get(f"{URL}/pulls", params={"state": "closed"}).respond(
-            200, json=[{"head": {"sha": "old"}, "merged_at": None}]
+            200, json=[{"head": {"sha": "old"}, "merged_at": merged_at}]
         )
         gh.get(f"{URL}/pulls", params={"state": "open"}).respond(200, json=[])
         gh.get(f"{URL}/git/ref/heads/{branch}").respond(200, json={"object": {"sha": tip}})
