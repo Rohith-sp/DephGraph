@@ -17,6 +17,10 @@ Stage 1 fast exit, so a clean-but-redundant dependency still reaches Stage 2. Th
 from the added version's row; if that version is not in the DB (or is unclustered), the clusters
 of the package's other versions are used. Unknown package or no cluster -> no signal. Only packages NEW to the service count: a version
 bump of a package its latest deployment already resolves adds no redundancy.
+
+Abandonment of a package the service already deploys is not new either: blocking the bump would only
+keep the older version, so it is ADVISORY at most and Stage 3 cannot raise it. A yanked version still
+gets the full rule, because the pull request does bring that in.
 """
 
 import asyncio
@@ -96,19 +100,25 @@ def stage2(
     abandonment: int | None,
     redundancy: list[dict[str, Any]] | None = None,
     unverified: list[str] | None = None,
+    in_use: bool = False,
 ) -> tuple[str, str]:
     """Pure rule table. cvss/fixed are parallel per-vuln lists; thresholds from settings.gate_*.
 
     redundancy = packages of the same semantic cluster already in the service's latest deployment
     ({package, cluster_label} dicts); any entry makes the dependency at least ADVISORY.
     unverified = facts we could not establish ("could not verify ..."); same effect, never PASS.
+    in_use = the service already deploys this package: abandonment alone is then never a BLOCK.
     """
     block, advisory = [], []
     hi_ab, lo_ab = settings.gate_block_abandonment, settings.gate_advisory_abandonment
     if copyleft:
         block.append("copyleft license")
     if abandonment is not None and abandonment >= hi_ab:
-        block.append(f"abandonment score {abandonment} >= {hi_ab}")
+        why = f"abandonment score {abandonment} >= {hi_ab}"
+        if in_use:
+            advisory.append(f"{why}, but the service already uses this package")
+        else:
+            block.append(why)
     elif abandonment is not None and abandonment >= lo_ab:
         advisory.append(f"abandonment score {abandonment} in {lo_ab}-{hi_ab - 1}")
     for score, has_fix in zip(cvss, fixed):
@@ -141,7 +151,7 @@ async def _signals(session: AsyncSession, eco: str, name: str, ver: str) -> dict
         session,
         """
         SELECT COALESCE(l.is_copyleft, FALSE) AS copyleft, ab.abandonment_score AS abandonment,
-               pv.license_id IS NULL AS license_unknown,
+               pv.is_yanked AS yanked, pv.license_id IS NULL AS license_unknown,
                (pv.published_at IS NULL AND NOT EXISTS (
                   SELECT 1 FROM maintained_by mb JOIN maintainer m USING (maintainer_id)
                   WHERE mb.package_id = p.package_id AND m.last_active_at IS NOT NULL
@@ -161,6 +171,7 @@ async def _signals(session: AsyncSession, eco: str, name: str, ver: str) -> dict
         return {
             "copyleft": False,
             "abandonment": None,
+            "yanked": False,
             "known": False,
             "license_unknown": True,
             "abandonment_unknown": True,
@@ -289,6 +300,24 @@ async def _live(side: str, call: Any) -> tuple[Any, str | None]:
         return None, f"{side} lookup failed ({type(e).__name__})"
 
 
+async def _in_use(session: AsyncSession, service_id: int | None, eco: str, name: str) -> bool:
+    """Whether the service's latest production deployment already has some version of eco/name."""
+    if service_id is None:
+        return False
+    return bool(
+        await rows(
+            session,
+            "SELECT 1 FROM resolves_to rt JOIN package p ON p.package_id = rt.package_id "
+            "WHERE rt.service_id = :sid AND p.ecosystem = :eco AND p.name = :name "
+            "AND rt.deploy_seq = (SELECT MAX(deploy_seq) FROM deployment "
+            "WHERE service_id = :sid AND environment = 'production') LIMIT 1",
+            sid=service_id,
+            eco=eco,
+            name=name,
+        )
+    )
+
+
 async def _redundancy(
     session: AsyncSession, service_id: int | None, eco: str, name: str, ver: str
 ) -> list[dict[str, Any]]:
@@ -378,6 +407,7 @@ async def evaluate(
         name=name,
         ver=ver,
     )
+    in_use = not sig["yanked"] and await _in_use(session, service_id, eco, name)
     dep.verdict, dep.reasoning = stage2(
         [v["cvss_score"] for v in vulns],
         [v["fixed_in"] is not None for v in vulns],
@@ -385,9 +415,16 @@ async def evaluate(
         sig["abandonment"],
         redundancy,
         unknowns,
+        in_use,
     )
     dep.stage_reached = 2
-    dep.facts = {**sig, "vulns": vulns, "redundancy": redundancy, "unverified": unknowns}
+    dep.facts = {
+        **sig,
+        "vulns": vulns,
+        "redundancy": redundancy,
+        "unverified": unknowns,
+        "in_use": in_use,
+    }
     return dep
 
 
@@ -449,13 +486,15 @@ async def _ask_groq(prompt: str) -> str:
 
 
 def _soft_only(dep: DepVerdict) -> bool:
-    """Only redundancy / unverified findings: advisory by nature, an LLM must not escalate them."""
+    """Only redundancy / unverified findings, or abandonment of a package already in use: advisory by
+    nature, an LLM must not escalate them."""
     f = dep.facts
+    abandoned = (f.get("abandonment") or 0) >= settings.gate_advisory_abandonment
     return bool(
-        (f.get("redundancy") or f.get("unverified"))
+        (f.get("redundancy") or f.get("unverified") or abandoned)
         and not f.get("vulns")
         and not f.get("copyleft")
-        and (f.get("abandonment") or 0) < settings.gate_advisory_abandonment
+        and (not abandoned or f.get("in_use"))
     )
 
 

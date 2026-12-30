@@ -988,6 +988,45 @@ async def test_version_bump_of_deployed_package_is_not_redundant(reseed):  # B3
     }
 
 
+async def test_abandonment_of_a_package_in_use_is_a_warning(reseed):
+    old = 6 * YEAR  # score 90
+    await mkpkg("oldnew", vuln=False, age=old)
+    await mkpkg("oldused", vuln=False, age=old)
+    await mkpkg("oldyanked", vuln=False, age=old, yanked=True)
+    await mkpkg("oldcrit", cvss=9.8, age=old)
+    async with SessionLocal() as s, s.begin():
+        await s.execute(
+            text(
+                "INSERT INTO resolves_to (service_id, deploy_seq, package_id, version_string, "
+                "depth, is_direct) SELECT 1, (SELECT MAX(deploy_seq) FROM deployment "
+                "WHERE service_id = 1 AND environment = 'production'), package_id, '1.0.0', 0, TRUE "
+                "FROM package WHERE name IN ('oldused', 'oldyanked', 'oldcrit')"
+            )
+        )
+        got = {
+            n: await pr_gate_engine.evaluate(s, "pypi", n, "1.0.0", service_id=1)
+            for n in ("oldnew", "oldused", "oldyanked", "oldcrit")
+        }
+    assert {n: d.verdict for n, d in got.items()} == {
+        "oldnew": "BLOCK",  # the pull request brings it in
+        "oldused": "ADVISORY",
+        "oldyanked": "BLOCK",
+        "oldcrit": "BLOCK",  # a critical vulnerability still blocks
+    }
+    assert "already uses this package" in got["oldused"].reasoning
+
+
+@respx.mock
+async def test_stage3_cannot_block_abandonment_of_a_package_in_use(monkeypatch):
+    monkeypatch.setattr(settings, "groq_api_key", "gsk")
+    route = respx.post(GROQ).respond(200, json=groq_reply("BLOCK", "abandoned"))
+    dep = pr_gate_engine.DepVerdict(
+        "oldused", "1.0.0", "ADVISORY", 2, "r", facts={"abandonment": 90, "in_use": True}
+    )
+    await pr_gate_engine.stage3(dep, 1, 7, store_response=False)
+    assert dep.verdict == "ADVISORY" and not route.called
+
+
 def at(updated_at: str, sha: str, action="synchronize") -> dict:
     body = payload(action)
     body["pull_request"].update(updated_at=updated_at, head={"sha": sha})

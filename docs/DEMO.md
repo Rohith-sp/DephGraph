@@ -65,7 +65,7 @@ A webhook is a message GitHub sends when something happens. The web app checks i
 
 **How the gate decides** (default limits)
 
-- **Block:** a vulnerability scoring 9 or higher, a copyleft licence (one that can force you to publish your code), or an abandonment score (0 to 100, how neglected a package is) of 80 or higher.
+- **Block:** a vulnerability scoring 9 or higher, a copyleft licence (one that can force you to publish your code), or an abandonment score (0 to 100, how neglected a package is) of 80 or higher. If the service already uses the abandoned package, that is only a warning: blocking the upgrade would keep the older version.
 - **Warning:** a score of 7 to under 9, an unknown score, no fixed version, abandonment 40 to 79, a package doing the same job as one you already use, or facts it could not check.
 - **Pass:** none of the above.
 - An AI step may turn a Warning into a Block. It can never make a result softer.
