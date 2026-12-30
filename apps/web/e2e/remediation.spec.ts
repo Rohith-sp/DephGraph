@@ -26,6 +26,26 @@ test("picking a team shows its plan, each step adding to the last", async ({ pag
   }
 });
 
+test("choosing a service shows only its upgrades, and Back shows all again", async ({ page, request }) => {
+  type Target = { service_id: number; name: string };
+  const all = await apiData<(Step & { targets: Target[] })[]>(request, "/remediation/plan/1");
+  const service = all[0].targets[0];
+  const own = await apiData<Step[]>(request, `/remediation/plan/1?service_id=${service.service_id}`);
+  expect(own.length).toBeLessThan(all.length);
+
+  await page.goto("/remediation?team_id=1");
+  const filter = await hydrated(page.getByRole("combobox", { name: "Service" }));
+  await filter.selectOption({ label: service.name });
+  await expect(page).toHaveURL(new RegExp(`service=${service.service_id}`));
+  await expect(upgrades(page)).toHaveCount(Math.min(own.length, 10));
+  await expect(upgrades(page).first()).toContainText(`in ${service.name}`);
+  await expect(page.getByRole("button", { name: /^Save plan|^Start a new plan/ })).toHaveCount(0);
+
+  await page.goBack();
+  await expect(filter).toHaveValue("");
+  await expect(upgrades(page)).toHaveCount(Math.min(all.length, 10));
+});
+
 test("save the plan, tick an upgrade off, and find it again after a reload", async ({ page, request }) => {
   const steps = await apiData<Step[]>(request, "/remediation/plan/1");
   await page.goto("/remediation");

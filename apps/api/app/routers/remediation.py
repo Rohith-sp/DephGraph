@@ -52,8 +52,14 @@ def _targets(rs: list[dict[str, Any]]) -> dict[int, tuple[str, bool]]:
     return found
 
 
-async def build_plan(session: AsyncSession, team_id: int, member: Member) -> list[dict[str, Any]]:
-    """Greedy set cover over fixable open vulns; one step = upgrade one package."""
+async def build_plan(
+    session: AsyncSession, team_id: int, member: Member, service_id: int | None = None
+) -> list[dict[str, Any]]:
+    """Greedy set cover over fixable open vulns; one step = upgrade one package.
+
+    `service_id` limits the plan to that service's findings. The versions to go to are still chosen
+    for the whole team, because a fix pull request uses those.
+    """
     if team_id not in member.team_ids:  # another team's id looks like a missing one
         raise HTTPException(404, "Team not found")
     open_rows = await open_vuln_rows(session, team_id)
@@ -71,6 +77,13 @@ async def build_plan(session: AsyncSession, team_id: int, member: Member) -> lis
         },
         known,
     )
+    if service_id is not None:
+        open_rows = [r for r in open_rows if r["service_id"] == service_id]
+        by_pkg = {
+            pid: kept
+            for pid, rs in by_pkg.items()
+            if (kept := [r for r in rs if r["service_id"] == service_id])
+        }
     # element = (service, package, vuln): upgrading P in one service must not mark Q's rows fixed
     findings = {(r["service_id"], r["package_id"], r["vuln_id"]) for r in open_rows}
     steps = greedy_set_cover(
@@ -205,16 +218,21 @@ async def drop_undeclared(session: AsyncSession, steps: list[dict[str, Any]]) ->
 
 @router.get("/plan/{team_id}", response_model=Envelope[list[PlanStep]])
 async def get_plan(
-    team_id: BigId, request: Request, session: DbSession, member: CurrentMember
+    team_id: BigId,
+    request: Request,
+    session: DbSession,
+    member: CurrentMember,
+    service_id: BigId | None = None,
 ) -> Response:
     complete = True
 
     async def build() -> str:
         nonlocal complete
-        steps = await build_plan(session, team_id, member)
+        steps = await build_plan(session, team_id, member, service_id)
         # an answer OSV could not check is not worth keeping: the next request asks again
         complete = not settings.gate_live_lookup or all(s["to_version_checked"] for s in steps)
-        saved = await saved_state(session, team_id)
+        # a saved plan covers the whole team, so its ticks do not belong to one service's steps
+        saved = await saved_state(session, team_id) if service_id is None else {}
         complete = await add_fix_prs(session, team_id, steps) and complete
         complete = await drop_undeclared(session, steps) and complete
         for s in steps:

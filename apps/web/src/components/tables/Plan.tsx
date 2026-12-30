@@ -117,7 +117,7 @@ function FixAllBar({ steps }: { steps: RemediationStep[] }) {
 }
 
 /** The upgrades in order. Each bar shows what earlier steps fixed (pale) and what this one adds. */
-export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: RemediationStep[]; total: number; canFix: boolean }) {
+export function Plan({ teamId, steps, total, canFix, filtered }: { teamId: number; steps: RemediationStep[]; total: number; canFix: boolean; filtered: boolean }) {
   const [rows, setRows] = useState<Row[]>(
     steps.map((step) => ({
       step,
@@ -234,14 +234,15 @@ export function Plan({ teamId, steps, total, canFix }: { teamId: number; steps: 
           Show all {rows.length}
         </Button>
       )}
-      <div className="flex flex-wrap items-center gap-4">
+      {/* A saved plan covers the whole team, so it is not offered for one service. */}
+      {!filtered && <div className="flex flex-wrap items-center gap-4">
         <Button onClick={save} disabled={pending} variant={tracked.length ? "outline" : "default"}>
           {tracked.length ? "Start a new plan" : "Save plan"}
         </Button>
         <p role="status" className="text-fg2">
           {tracked.length > 0 ? `${done} of ${tracked.length} upgrades done. Starting a new plan clears these ticks.` : "Save it to tick upgrades off as you go."}
         </p>
-      </div>
+      </div>}
     </>
   );
 }

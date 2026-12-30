@@ -2613,7 +2613,9 @@ export interface operations {
     };
     get_plan_remediation_plan__team_id__get: {
         parameters: {
-            query?: never;
+            query?: {
+                service_id?: number | null;
+            };
             header?: never;
             path: {
                 team_id: number;

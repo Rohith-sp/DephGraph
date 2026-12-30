@@ -187,6 +187,32 @@ async def test_plan_ranks_shared_package_first(client, auth, reseed):
     assert [x["cumulative_coverage_pct"] for x in steps] == [66.67, 100.0]
 
 
+async def test_plan_of_one_service(client, auth, reseed):
+    """?service_id counts only that service's findings, from its own versions, without team ticks."""
+    async with SessionLocal() as s, s.begin():
+        team = await mkteam(s, "only-team")
+        s1, s2 = await mkservice(s, team, "o-a"), await mkservice(s, team, "o-b")
+        shared = await mkversion(s, "pypi", "only-shared")
+        solo = await mkversion(s, "pypi", "only-solo")
+        await mkvuln(s, "ONLY-1", shared, fixed="2.0.0")
+        await mkvuln(s, "ONLY-2", solo, fixed="2.0.0")
+        for sid in (s1, s2):
+            await resolve(s, sid, shared)
+        await resolve(s, s1, solo)
+    url = f"/remediation/plan/{team}"
+    await client.post("/remediation/plan", json={"team_id": team}, headers=auth)
+    steps = (await client.get(f"{url}?service_id={s2}", headers=auth)).json()["data"]
+    assert [x["package"] for x in steps] == ["only-shared"]
+    assert steps[0]["new_coverage"] == steps[0]["total_findings"] == 1
+    assert steps[0]["services_affected"] == ["o-b"]
+    assert [t["service_id"] for t in steps[0]["targets"]] == [s2]
+    assert steps[0]["plan_id"] is None
+    assert len((await client.get(url, headers=auth)).json()["data"]) == 2  # cached apart
+    # a service of another team adds nothing
+    assert (await client.get(f"{url}?service_id=1", headers=auth)).json()["data"] == []
+    assert (await client.get(f"{url}?service_id=x", headers=auth)).status_code == 422
+
+
 # ---- blast radius on a hand-built diamond ----------------------------------------------------
 #   direct A -> B -> D -> E (vulnerable)        F: resolved but unreachable from any direct dep
 #            \-> C -/
